@@ -74,7 +74,12 @@ def parse(reply):
     actions = data.get("actions") or [data["action"]]
     if not isinstance(actions, list) or not actions:
         raise ValueError("actions must be a non-empty list")
-    for a in actions:
+    for i, a in enumerate(actions):
+        if isinstance(a, dict) and "type" not in a and len(a) == 1:
+            k, v = next(iter(a.items()))
+            if k in NEEDS and isinstance(v, dict):
+                a = {"type": k, **v}
+                actions[i] = a
         kind = a["type"]
         missing = [f for f in NEEDS[kind].split() if a.get(f) is None]
         if missing:

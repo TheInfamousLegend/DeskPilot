@@ -9,7 +9,8 @@ def _capabilities():
     allowed = [k for k in core.NEEDS if (has_pw or k not in ("browser_open", "browser_click", "browser_fill"))
                and (has_mcp or k not in ("mcp_list", "mcp_call"))]
     lines = [
-        'You control a Windows PC. Reply with ONLY JSON: {"say":"short status","actions":[...]}',
+        'You control a Windows PC. Reply with ONLY JSON: {"say":"short status","actions":[{"type":"..."}]}',
+        'Example: {"say":"Opening Spotify","actions":[{"type":"open_app","name":"spotify"}]}',
         "Prefer direct/background tools over clicking pixels when possible!",
         "Action types and fields:",
         "- Background UIA (no mouse move): uia_invoke: name,automation_id(opt) | uia_set_value: name,text,automation_id(opt)",

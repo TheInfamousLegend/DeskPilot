@@ -120,6 +120,7 @@ assert core.command_parts("/undo") == ("undo", "")
 assert core.command_parts("/run-ai demo") == ("run-ai", "demo")
 assert core.command_parts("/triggers") == ("triggers", "")
 assert core.command_parts("/watch") == ("watch", "")
+assert core.parse('{"say":"Opening","actions":[{"open_app":{"name":"Spotify"}}]}')[1] == [{"type": "open_app", "name": "Spotify"}]
 assert core.command_parts("/settings") == ("settings", "")
 
 # Instant zero-token quick_action fast path
