@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeskPilot setup and implementation guide</title>
+  <meta name="description" content="Step-by-step guide to installing, using, and extending DeskPilot, a local-first Windows desktop agent.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="nav-pill" aria-label="Primary">
+      <a class="wordmark" href="#top" aria-label="DeskPilot home">deskpilot</a>
+      <ul class="nav-links">
+        <li><a href="#install">install</a></li>
+        <li><a href="#architecture">how it works</a></li>
+        <li><a href="#controls">controls</a></li>
+        <li><a href="#extend">extend</a></li>
+      </ul>
+      <a class="btn btn--primary btn--nav" href="https://github.com/TheInfamousLegend/DeskPilot">github</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title">your desktop <span class="verb">runs</span> from one prompt</h1>
+          <p class="lead hero-lead">Download the ZIP, paste one API key, and control Windows safely.</p>
+          <div class="hero-actions">
+            <a class="btn btn--primary" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">download zip</a>
+            <a class="btn btn--secondary" href="#install">read the steps</a>
+          </div>
+        </div>
+
+        <figure class="console-slot blueprint" data-slot="hero" data-kind="product" data-alt="DeskPilot prompt flow preview showing local redaction, model routing, and background UIA action" aria-label="Sample DeskPilot execution trace">
+          <div class="console-head">
+            <p class="console-prompt">“Open Notepad and draft an agenda.”</p>
+            <span class="trace-meta">main</span>
+          </div>
+
+          <ol class="console-trace">
+            <li class="trace-row">
+              <span class="trace-step">redact</span>
+              <span class="trace-detail">Passwords, blocked apps, and toasts masked.</span>
+              <span class="trace-meta">local</span>
+            </li>
+            <li class="trace-row">
+              <span class="trace-step">open_app</span>
+              <span class="trace-detail">Launched Notepad without clicking menus.</span>
+              <span class="trace-meta">safe</span>
+            </li>
+            <li class="trace-row">
+              <span class="trace-step">uia_set_value</span>
+              <span class="trace-detail">Filled the editor without moving your cursor.</span>
+              <span class="trace-meta">fast</span>
+            </li>
+          </ol>
+
+          <figcaption class="console-foot">
+            <span class="key-row"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd> opens bar</span>
+            <div class="mode-list" aria-label="Live mode chips">
+              <span class="mode-tag mode-tag--active">turbo</span>
+              <span class="mode-tag">guide</span>
+              <span class="mode-tag">dry</span>
+              <span class="mode-tag">tts</span>
+              <span class="mode-tag">watch</span>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>set up in three steps</h2>
+          <p>Use the one-click launcher, or switch to manual terminal commands.</p>
+        </div>
+
+        <div data-switch>
+          <div class="tablist" role="tablist" aria-label="Setup method">
+            <button class="tab-btn" type="button" role="tab" id="tab-easy" aria-selected="true" aria-controls="panel-easy">easy setup</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-dev" aria-selected="false" aria-controls="panel-dev" tabindex="-1">manual terminal</button>
+          </div>
+
+          <div role="tabpanel" id="panel-easy" aria-labelledby="tab-easy">
+            <div class="setup-grid">
+              <ol class="step-list">
+                <li class="step-item">
+                  <div>
+                    <h3>Download and unzip</h3>
+                    <p>Extract the GitHub ZIP anywhere on Windows 10 or 11.</p>
+                  </div>
+                </li>
+                <li class="step-item">
+                  <div>
+                    <h3>Double-click Start DeskPilot.bat</h3>
+                    <p>Installs packages automatically into <code>.venv</code>; opens python.org if Python is missing.</p>
+                  </div>
+                </li>
+                <li class="step-item">
+                  <div>
+                    <h3>Paste your key and save</h3>
+                    <p>Choose Claude, OpenAI, or Ollama in the popup. No manual file edits.</p>
+                  </div>
+                </li>
+              </ol>
+
+              <aside class="well" aria-label="Setup details">
+                <dl class="fact-list">
+                  <div class="fact-row">
+                    <dt>System</dt>
+                    <dd>Windows 10 (2004+) or 11, Python 3.10+</dd>
+                  </div>
+                  <div class="fact-row">
+                    <dt>Providers</dt>
+                    <dd>Claude, OpenAI, Ollama, LM Studio</dd>
+                  </div>
+                  <div class="fact-row">
+                    <dt>Input</dt>
+                    <dd>Typing works immediately; voice is optional</dd>
+                  </div>
+                  <div class="fact-row">
+                    <dt>Settings</dt>
+                    <dd>Type <code>/settings</code> or right-click the tray icon</dd>
+                  </div>
+                </dl>
+              </aside>
+            </div>
+          </div>
+
+          <div role="tabpanel" id="panel-dev" aria-labelledby="tab-dev">
+            <div class="code-well">
+              <div class="code-bar">
+                <span class="code-file">powershell</span>
+                <button class="copy-btn" type="button" data-copy="cmd-install">copy</button>
+              </div>
+              <pre id="cmd-install"><code>git clone https://github.com/TheInfamousLegend/DeskPilot.git
+cd DeskPilot
+py -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python test_local.py
+py main.py</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section section--wide-top">
+      <div class="container">
+        <div class="section-head">
+          <h2>why it beats screenshot loops</h2>
+          <p>Direct Windows patterns, native tools, and replay run before pixel clicking.</p>
+        </div>
+
+        <div class="well blueprint path-diagram" aria-label="Comparison of screenshot loop versus DeskPilot hybrid path">
+          <div class="path-row">
+            <span class="path-name">pixel-only</span>
+            <div class="path-nodes">
+              <div class="node">upload raw screen</div>
+              <div class="node">guess coordinates</div>
+              <div class="node">hijack cursor</div>
+              <div class="node">repeat on miss</div>
+            </div>
+          </div>
+
+          <div class="path-row">
+            <span class="path-name path-name--brass">deskpilot</span>
+            <div class="path-nodes">
+              <div class="node node--brass">redact locally</div>
+              <div class="node node--brass">route fast or main</div>
+              <div class="node node--brass">uia, file, or mcp</div>
+              <div class="node node--brass">replay free</div>
+            </div>
+          </div>
+
+          <p class="path-caption">GUI fallback uses Set-of-Marks badges, native-resolution zoom, and an alpha click-through overlay.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>four core pillars</h2>
+          <p>Every optional module stays off until you configure it.</p>
+        </div>
+
+        <div class="bento">
+          <article class="tile tile--7">
+            <div>
+              <h3>zero-token playbooks</h3>
+              <p>Run <code>/save</code> after a task and <code>/run</code> later to replay deterministic steps for free, escalating only if a screen changes.</p>
+            </div>
+            <div class="tile-readout"><strong>replay.py</strong> runs saved steps before calling agent.py.</div>
+          </article>
+
+          <article class="tile tile--5">
+            <div>
+              <h3>smart model routing</h3>
+              <p>Route routine steps to <code>FAST_MODEL</code> (or Ollama). Escalates to <code>MODEL</code> on step 1, steering, or stuck loops.</p>
+            </div>
+            <div class="tile-readout"><strong>core.py</strong> isolates HTTP 400 fallbacks per model.</div>
+          </article>
+
+          <article class="tile tile--5">
+            <div>
+              <h3>local privacy firewall</h3>
+              <p>Masks password fields, blocked windows, and notification toasts before upload. Secrets are redacted in tool output.</p>
+            </div>
+            <div class="tile-readout"><strong>privacy.py</strong> edits only the uploaded image copy.</div>
+          </article>
+
+          <article class="tile tile--7">
+            <div>
+              <h3>background control and tools</h3>
+              <p>Act via UIA patterns or optional Playwright CDP without moving your mouse. Deletes go to the Recycle Bin with <code>/undo</code>.</p>
+            </div>
+            <div class="tile-readout"><strong>tools.py</strong> allowlists shell_read; <strong>mcp_client.py</strong> runs stdio MCP.</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="controls" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>controls and safety</h2>
+          <p>Steer mid-run, pause, rehearse, or stop in one keypress.</p>
+        </div>
+
+        <table class="ref-table">
+          <thead>
+            <tr>
+              <th>control</th>
+              <th>action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="control"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd></td>
+              <td data-label="action">Open bar or steer while running</td>
+            </tr>
+            <tr>
+              <td data-label="control"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></td>
+              <td data-label="action">Pause or resume without losing context</td>
+            </tr>
+            <tr>
+              <td data-label="control"><kbd>Esc</kbd> or corner</td>
+              <td data-label="action">Stop immediately</td>
+            </tr>
+            <tr>
+              <td data-label="control"><code>turbo</code> <code>guide</code> <code>dry</code></td>
+              <td data-label="action">Speed up, highlight only, or practice safely</td>
+            </tr>
+            <tr>
+              <td data-label="control"><code>/settings</code> <code>/undo</code> <code>/new</code></td>
+              <td data-label="action">Edit keys, revert last file op, or clear session</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="extend" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>optional configs</h2>
+          <p>Drop a file into the DeskPilot folder to add triggers, MCP servers, or local routing.</p>
+        </div>
+
+        <div data-switch>
+          <div class="tablist" role="tablist" aria-label="Optional config files">
+            <button class="tab-btn" type="button" role="tab" id="tab-trig" aria-selected="true" aria-controls="panel-trig">triggers.json</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-mcp" aria-selected="false" aria-controls="panel-mcp" tabindex="-1">mcp_servers.json</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-env" aria-selected="false" aria-controls="panel-env" tabindex="-1">.env routing</button>
+          </div>
+
+          <div role="tabpanel" id="panel-trig" aria-labelledby="tab-trig">
+            <div class="code-well">
+              <div class="code-bar">
+                <span class="code-file">triggers.json</span>
+                <button class="copy-btn" type="button" data-copy="code-trig">copy</button>
+              </div>
+              <pre id="code-trig"><code>[
+  {
+    "name": "pdf-downloads",
+    "type": "new_file",
+    "path": "~/Downloads",
+    "pattern": "*.pdf",
+    "prompt": "Check the new PDF filename and suggest a folder.",
+    "cooldown_sec": 30,
+    "require_confirm": true
+  }
+]</code></pre>
+            </div>
+          </div>
+
+          <div role="tabpanel" id="panel-mcp" aria-labelledby="tab-mcp">
+            <div class="code-well">
+              <div class="code-bar">
+                <span class="code-file">mcp_servers.json</span>
+                <button class="copy-btn" type="button" data-copy="code-mcp">copy</button>
+              </div>
+              <pre id="code-mcp"><code>{
+  "servers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/docs"],
+      "readonly_tools": ["read_file", "list_directory"]
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+
+          <div role="tabpanel" id="panel-env" aria-labelledby="tab-env">
+            <div class="code-well">
+              <div class="code-bar">
+                <span class="code-file">.env</span>
+                <button class="copy-btn" type="button" data-copy="code-env">copy</button>
+              </div>
+              <pre id="code-env"><code># Optional local model for routine mid-run steps
+FAST_PROVIDER=openai
+FAST_BASE_URL=http://localhost:11434/v1
+FAST_MODEL=llama3.2-vision
+ESCALATE_AFTER_STUCK=2
+
+CDP_URL=http://127.0.0.1:9222
+VOICE_HOTKEY=ctrl+alt+v</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <p class="footer-title">ready on your desk.</p>
+        <div class="hero-actions">
+          <a class="btn btn--primary" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">download zip</a>
+          <a class="btn btn--secondary" href="https://github.com/TheInfamousLegend/DeskPilot">view source</a>
+        </div>
+      </div>
+      <div>
+        <p class="footer-colophon"><code>Start DeskPilot.bat</code>, <code>setup_wizard.py</code>, <code>core.py</code>, <code>privacy.py</code>, <code>capture.py</code>, <code>actions.py</code>, <code>tools.py</code>, <code>browser_cdp.py</code>, <code>mcp_client.py</code>, <code>replay.py</code>, <code>triggers.py</code>, <code>overlay.py</code>, <code>voice.py</code>, <code>agent.py</code>, <code>ui.py</code>, <code>safety.py</code>, <code>main.py</code>, <code>test_local.py</code>.</p>
+        <div class="footer-links">
+          <a href="#install">install</a>
+          <a href="#architecture">how it works</a>
+          <a href="#controls">controls</a>
+          <a href="https://github.com/TheInfamousLegend/DeskPilot/blob/main/README.md">readme</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./script.js"></script>
+  <script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
+  document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>
+</body>
+</html>
