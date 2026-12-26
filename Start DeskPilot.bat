@@ -2,27 +2,25 @@
 title DeskPilot Launcher
 cd /d "%~dp0"
 
-REM Find Python (prefer py launcher, fall back to python)
+REM Find Python: prefer py launcher, fall back to python
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
-if not defined PY (
-    where python >nul 2>nul && set "PY=python"
-)
+if not defined PY where python >nul 2>nul && set "PY=python"
 if not defined PY (
     echo.
     echo   Python is not installed on this computer yet.
     echo   Please install Python 3.10+ from https://www.python.org/downloads/
-    echo   (Check the box that says "Add python.exe to PATH" during setup.)
+    echo   Check the box that says "Add python.exe to PATH" during setup.
     echo.
     start "" "https://www.python.org/downloads/"
     pause
     exit /b 1
 )
 
-REM First-time setup: create a private Python folder (.venv)
+REM First-time setup: create a private Python folder
 if not exist ".venv\Scripts\python.exe" (
     echo.
-    echo   Setting up DeskPilot for the first time... (takes about 30-60 seconds)
+    echo   Setting up DeskPilot for the first time - takes about 30-60 seconds...
     echo.
     %PY% -m venv .venv
     if errorlevel 1 (
@@ -32,7 +30,7 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-REM Install dependencies once (or again if requirements.txt changes)
+REM Install dependencies once
 set "MARKER=.venv\.deskpilot_deps_ok"
 if not exist "%MARKER%" (
     echo   Installing DeskPilot components...
