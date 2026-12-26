@@ -106,6 +106,38 @@ def resolve_chrome_profile(wanted):
             return folder
     return None
 
+def find_start_menu_app(wanted):
+    """Find any installed Windows app shortcut (.lnk) matching `wanted` (exact then substring)."""
+    needle = str(wanted or "").strip().lower().removesuffix(".exe")
+    if not needle:
+        return None
+    roots = [
+        os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs"),
+        os.path.expandvars(r"%ProgramData%\Microsoft\Windows\Start Menu\Programs"),
+    ]
+    exact, partial = None, None
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, _, files in os.walk(root):
+            for fn in files:
+                if not fn.lower().endswith(".lnk"):
+                    continue
+                stem = fn[:-4].strip().lower()
+                if "uninstall" in stem:
+                    continue
+                full = os.path.join(dirpath, fn)
+                if stem == needle:
+                    exact = full
+                    break
+                if partial is None and needle in stem:
+                    partial = full
+            if exact:
+                break
+        if exact:
+            break
+    return exact or partial
+
 def execute(a, stop):
     t = a["type"]
     if t in POINTER:
@@ -136,6 +168,15 @@ def execute(a, stop):
             return f"failed: Chrome profile {a['profile']!r} not found"
         subprocess.Popen([chrome, f"--profile-directory={folder}"])
         return f"ok: opened Chrome ({folder})"
+    elif t == "open_app":
+        try:
+            os.startfile(a["name"])
+        except OSError:
+            lnk = find_start_menu_app(a["name"])
+            if not lnk:
+                return f"failed: no installed app found matching {a['name']!r}"
+            os.startfile(lnk)
+            return f"ok: opened {os.path.basename(lnk)[:-4]}"
     elif t == "open_url" and a.get("profile"):
         chrome = _find_chrome_exe()
         folder = resolve_chrome_profile(a["profile"]) if chrome else None
@@ -143,8 +184,8 @@ def execute(a, stop):
             subprocess.Popen([chrome, f"--profile-directory={folder}", a["url"]])
             return f"ok: opened {a['url']} in Chrome ({folder})"
         os.startfile(a["url"])
-    elif t in ("open_app", "open_url"):
-        os.startfile(a["url"] if t == "open_url" else a["name"])
+    elif t == "open_url":
+        os.startfile(a["url"])
     elif t == "type":
         if len(a["text"]) > 80:
             try:
