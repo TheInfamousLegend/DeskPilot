@@ -66,7 +66,7 @@ class App:
         self.start_tray()
         self.poll()
         # Show the bar briefly on launch so new users immediately know DeskPilot is ready.
-        hk = (os.getenv("HOTKEY") or "ctrl+alt+space").title()
+        hk = (os.getenv("HOTKEY") or "ctrl+alt+d").title()
         self.root.after(200, lambda: (self.show(), self.label.config(text=f"DeskPilot is ready! Press {hk} anytime, type a task, and press Enter.")))
 
     def _new_session(self):
@@ -236,7 +236,7 @@ class App:
         self.root.mainloop()
 
     def hotkey(self):
-        mods, vk = core.parse_hotkey(os.getenv("HOTKEY") or "ctrl+alt+space")
+        mods, vk = core.parse_hotkey(os.getenv("HOTKEY") or "ctrl+alt+d")
         if not user32.RegisterHotKey(None, 1, mods | 0x4000, vk):
             self.post(lambda: (self.show(), self.label.config(text="Hotkey is taken. Set HOTKEY in .env and restart.")))
         user32.RegisterHotKey(None, 2, 0x0002 | 0x0004 | 0x4000, 0x50)  # Ctrl+Shift+P

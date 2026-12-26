@@ -435,7 +435,7 @@ def config_error(env):
     if provider == "openai" and not env.get("MODEL", "").strip():
         return "MODEL is required when PROVIDER=openai."
     for key in ("HOTKEY", "VOICE_HOTKEY"):
-        val = (env.get(key) or ("ctrl+alt+space" if key == "HOTKEY" else "")).strip()
+        val = (env.get(key) or ("ctrl+alt+d" if key == "HOTKEY" else "")).strip()
         if not val:
             continue
         try:

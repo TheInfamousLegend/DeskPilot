@@ -3,7 +3,7 @@ import os, webbrowser
 import core
 
 BG, FG, ACCENT, MUTED, INPUT_BG = "#14213d", "#ffffff", "#fca311", "#b8c0d4", "#1d2d50"
-HOTKEY_CHOICES = ("ctrl+alt+space", "ctrl+shift+space", "win+shift+d", "alt+space")
+HOTKEY_CHOICES = ("ctrl+alt+d", "ctrl+shift+space", "win+shift+d", "ctrl+alt+space", "alt+space")
 DEFAULTS = {
     "USE_UIA": "1",
     "THINKING_EFFORT": "low",
@@ -68,7 +68,7 @@ def open_wizard(env_path=".env", initial=False):
     show_key = tk.BooleanVar(value=False)
     model_var = tk.StringVar(value=(os.getenv("MODEL") or "").strip())
     url_var = tk.StringVar(value=cur_base)
-    hotkey_var = tk.StringVar(value=(os.getenv("HOTKEY") or "ctrl+alt+space").strip())
+    hotkey_var = tk.StringVar(value=(os.getenv("HOTKEY") or "ctrl+alt+d").strip())
 
     tk.Label(win, text="Welcome to DeskPilot" if initial else "DeskPilot Settings",
              bg=BG, fg=FG, font=("Segoe UI", 16, "bold"), anchor="w").pack(fill="x")
@@ -156,7 +156,7 @@ def open_wizard(env_path=".env", initial=False):
             "API_KEY": key_var.get().strip(),
             "MODEL": model_var.get().strip(),
             "BASE_URL": url_var.get().strip() if choice == "custom" else "",
-            "HOTKEY": (hotkey_var.get().strip() or "ctrl+alt+space").lower(),
+            "HOTKEY": (hotkey_var.get().strip() or "ctrl+alt+d").lower(),
         }
         err = core.config_error(updates)
         if err:
