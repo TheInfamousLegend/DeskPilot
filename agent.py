@@ -234,7 +234,9 @@ def run(session, ui, stop):
             say, batch = core.parse(reply)
             bad = 0
         except requests.RequestException as e:
-            return f"API error ({route['model']}): {e} {getattr(e.response, 'text', '')[:300]}"
+            err_body = getattr(e.response, "text", "")[:300]
+            logging.warning("API error (%s): %s %s", route["model"], e, err_body)
+            return f"API error ({route['model']}): {e} {err_body}"
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             bad += 1
             history.append(f"{step}. invalid reply: {e}")
