@@ -9,7 +9,7 @@ Action types and fields:
 - Browser CDP (optional Chrome/Edge): browser_tabs | browser_open: url | browser_click: selector | browser_fill: selector,text
 - Hybrid local tools: file_ops: op(list|read|mkdir|move|rename|write|delete),path,dest(opt),text(opt) | shell_read: command | undo_last
 - MCP tools: mcp_list | mcp_call: server,tool,args(opt)
-- Direct launch/info: open_app: name | open_url: url(https) | list_windows | get_clipboard | zoom: x,y,w,h
+- Direct launch/info: open_app: name (USE THIS for "open chrome", "open notepad", etc.!) | open_url: url(https) | list_windows | get_clipboard | zoom: x,y,w,h
 - GUI fallback (screenshot pixels): click,double_click,right_click,move: x,y,target | click_mark: mark | drag: x,y,x2,y2 | scroll: x,y,amount | type: text,target | hotkey: keys | wait: seconds | highlight: x,y,w,h,note
 - Finish/ask: done: message
 Return one action, or up to 4 when deterministic (later ones only focus, hotkey, type, wait).
@@ -133,6 +133,18 @@ def run(session, ui, stop):
     on = lambda name: os.getenv(name) == "1"
     speak = lambda msg: voice.speak(msg) if on("TTS") else None
 
+    # Instant zero-token fast path for obvious "open <safe app>" commands (works even on small/slow models).
+    qa = core.quick_action(session["asks"][-1]) if session["asks"] else None
+    if qa and not on("DRY_RUN") and not on("GUIDE_ME"):
+        ui.status(f"Opening {qa['name']}...")
+        res = actions.execute(qa, stop)
+        history.append(f"0. {json.dumps(qa)} -> {res}")
+        ui.log(f"0 [local] open_app: {res}")
+        logging.info("0 [local] %s -> %s", qa, res)
+        msg = f"Opened {qa['name']}." if res == "ok" else f"Could not open {qa['name']}: {res}"
+        speak(msg)
+        return msg
+
     def hold():
         while not stop.is_set() and (ui.paused.is_set() or ui.typing):
             stop.wait(0.1)
@@ -167,7 +179,7 @@ def run(session, ui, stop):
             zoom_region = None
         else:
             view_monitor = full_monitor
-            image, scale = capture.screenshot(full_monitor)
+            image, scale = capture.screenshot(full_monitor, max_width=int(os.getenv("MAX_IMAGE_WIDTH") or 1280))
             zoom_note = ""
             toast_boxes = core.parse_redact_regions(os.getenv("REDACT_REGIONS"), full_monitor)
             toast_boxes = [(int(x * scale), int(y * scale), int(w * scale), int(h * scale)) for x, y, w, h in toast_boxes]

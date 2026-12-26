@@ -426,6 +426,20 @@ def blocked(window, env):
         return True
     return bool(allow) and not any(w in title for w in allow)
 
+def quick_action(task):
+    """Handle obvious 'open <safe app>' requests locally in milliseconds (0 tokens)."""
+    m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+([\w .-]+?)(?:\s+app)?[.!]?\s*", str(task or ""), re.I)
+    if not m:
+        return None
+    raw = m.group(1).strip().lower()
+    aliases = {"vs code": "code", "vscode": "code", "google chrome": "chrome", "edge": "msedge",
+               "microsoft edge": "msedge", "word": "winword", "powerpoint": "powerpnt",
+               "calculator": "calc", "file explorer": "explorer", "paint": "mspaint"}
+    app = aliases.get(raw, raw.removesuffix(".exe"))
+    if app in SAFE_APPS:
+        return {"type": "open_app", "name": app}
+    return None
+
 def config_error(env):
     provider = env.get("PROVIDER") or "anthropic"
     if provider not in ("anthropic", "openai"):

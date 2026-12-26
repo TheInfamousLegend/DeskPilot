@@ -122,6 +122,13 @@ assert core.command_parts("/triggers") == ("triggers", "")
 assert core.command_parts("/watch") == ("watch", "")
 assert core.command_parts("/settings") == ("settings", "")
 
+# Instant zero-token quick_action fast path
+assert core.quick_action("open chrome") == {"type": "open_app", "name": "chrome"}
+assert core.quick_action("Please launch Google Chrome!") == {"type": "open_app", "name": "chrome"}
+assert core.quick_action("open vs code") == {"type": "open_app", "name": "code"}
+assert core.quick_action("open powershell") is None  # never bypass approval for shells
+assert core.quick_action("open chrome and search cats") is None  # multi-step goes to LLM
+
 # Setup wizard env merge helper
 import setup_wizard
 merged = setup_wizard.merge_env("# comment\nPROVIDER=anthropic\nAPI_KEY=old\nCUSTOM=keep\n", {"API_KEY": "new", "HOTKEY": "ctrl+alt+space"})
