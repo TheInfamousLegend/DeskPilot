@@ -124,6 +124,9 @@ assert core.command_parts("/settings") == ("settings", "")
 
 # Instant zero-token quick_action fast path
 assert core.quick_action("open chrome") == {"type": "open_app", "name": "chrome"}
+assert core.quick_action("open chrome", {"CHROME_PROFILE": "Profile 2"}) == {"type": "open_app", "name": "chrome", "profile": "Profile 2"}
+assert core.quick_action("open chrome profile school") == {"type": "open_app", "name": "chrome", "profile": "school"}
+assert core.quick_action("open my saketh chrome profile") == {"type": "open_app", "name": "chrome", "profile": "saketh"}
 assert core.quick_action("Please launch Google Chrome!") == {"type": "open_app", "name": "chrome"}
 assert core.quick_action("open vs code") == {"type": "open_app", "name": "code"}
 assert core.quick_action("open powershell") is None  # never bypass approval for shells

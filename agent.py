@@ -9,7 +9,7 @@ Action types and fields:
 - Browser CDP (optional Chrome/Edge): browser_tabs | browser_open: url | browser_click: selector | browser_fill: selector,text
 - Hybrid local tools: file_ops: op(list|read|mkdir|move|rename|write|delete),path,dest(opt),text(opt) | shell_read: command | undo_last
 - MCP tools: mcp_list | mcp_call: server,tool,args(opt)
-- Direct launch/info: open_app: name (USE THIS for "open chrome", "open notepad", etc.!) | open_url: url(https) | list_windows | get_clipboard | zoom: x,y,w,h
+- Direct launch/info: open_app: name,profile(opt for Chrome) (USE THIS for "open chrome", "open notepad", etc.!) | open_url: url(https) | list_windows | get_clipboard | zoom: x,y,w,h
 - GUI fallback (screenshot pixels): click,double_click,right_click,move: x,y,target | click_mark: mark | drag: x,y,x2,y2 | scroll: x,y,amount | type: text,target | hotkey: keys | wait: seconds | highlight: x,y,w,h,note
 - Finish/ask: done: message
 Return one action, or up to 4 when deterministic (later ones only focus, hotkey, type, wait).
@@ -19,7 +19,7 @@ Verify on the screenshot or tool output that the last step worked."""
 
 STR, NUM = {"type": "string"}, {"type": "number"}
 FIELDS = {**{k: NUM for k in "x y x2 y2 w h amount seconds mark".split()},
-          **{k: STR for k in "text title target note message name url automation_id selector op path dest command server tool".split()},
+          **{k: STR for k in "text title target note message name profile url automation_id selector op path dest command server tool".split()},
           "keys": {"type": "array", "items": STR}, "args": {"type": "object"},
           "risky": {"type": "boolean"}, "type": {"type": "string", "enum": list(core.NEEDS)}}
 ITEM = {"type": "object", "properties": FIELDS, "required": ["type"], "additionalProperties": False}
@@ -134,7 +134,7 @@ def run(session, ui, stop):
     speak = lambda msg: voice.speak(msg) if on("TTS") else None
 
     # Instant zero-token fast path for obvious "open <safe app>" commands (works even on small/slow models).
-    qa = core.quick_action(session["asks"][-1]) if session["asks"] else None
+    qa = core.quick_action(session["asks"][-1], os.environ) if session["asks"] else None
     if qa and not on("DRY_RUN") and not on("GUIDE_ME"):
         ui.status(f"Opening {qa['name']}...")
         res = actions.execute(qa, stop)

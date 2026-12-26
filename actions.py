@@ -1,4 +1,4 @@
-import ctypes, os, time
+import ctypes, json, os, shutil, subprocess, time
 import pyperclip
 from ctypes import wintypes
 import pyautogui
@@ -72,6 +72,40 @@ def get_clipboard(limit=4000):
         return text[:limit] + f"\n... (truncated from {len(text)} chars)"
     return text
 
+def _find_chrome_exe():
+    for candidate in (
+        shutil.which("chrome"),
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+def resolve_chrome_profile(wanted):
+    """Resolve a profile display name, Google account name, or folder ('Profile 2') via Chrome Local State."""
+    needle = str(wanted or "").strip().lower()
+    if not needle:
+        return None
+    ls = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\Local State")
+    if not os.path.isfile(ls):
+        return wanted
+    with open(ls, "r", encoding="utf-8") as f:
+        info = (json.load(f).get("profile") or {}).get("info_cache") or {}
+    # 1) Exact folder match, 2) exact display name, 3) substring on display or account name.
+    for folder in info:
+        if folder.lower() == needle:
+            return folder
+    for folder, meta in info.items():
+        if (meta.get("name") or "").strip().lower() == needle:
+            return folder
+    for folder, meta in info.items():
+        hay = f"{meta.get('name') or ''} {meta.get('gaia_name') or ''}".lower()
+        if needle in hay:
+            return folder
+    return None
+
 def execute(a, stop):
     t = a["type"]
     if t in POINTER:
@@ -93,6 +127,15 @@ def execute(a, stop):
         finally:
             mouse.release(Button.left)
     elif t == "scroll": mouse.scroll(0, int(a["amount"]))  # positive = up
+    elif t == "open_app" and a["name"].lower().removesuffix(".exe") == "chrome" and a.get("profile"):
+        chrome = _find_chrome_exe()
+        if not chrome:
+            return "failed: chrome.exe not found"
+        folder = resolve_chrome_profile(a["profile"])
+        if not folder:
+            return f"failed: Chrome profile {a['profile']!r} not found"
+        subprocess.Popen([chrome, f"--profile-directory={folder}"])
+        return f"ok: opened Chrome ({folder})"
     elif t in ("open_app", "open_url"):
         os.startfile(a["url"] if t == "open_url" else a["name"])
     elif t == "type":

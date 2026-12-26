@@ -71,6 +71,8 @@ def parse(reply):
             raise ValueError(f"{kind} only allows http(s)")
         if kind == "open_app" and (not re.fullmatch(r"[\w .-]+", str(a["name"])) or ".." in a["name"]):
             raise ValueError("open_app takes a plain app name, no paths or arguments")
+        if kind == "open_app" and a.get("profile") is not None and not re.fullmatch(r"[\w .'-]{1,64}", str(a["profile"])):
+            raise ValueError("open_app profile contains unsupported characters")
         if kind == "zoom" and (float(a["w"]) <= 0 or float(a["h"]) <= 0):
             raise ValueError("zoom width and height must be positive")
         if kind == "click_mark":
@@ -426,9 +428,17 @@ def blocked(window, env):
         return True
     return bool(allow) and not any(w in title for w in allow)
 
-def quick_action(task):
-    """Handle obvious 'open <safe app>' requests locally in milliseconds (0 tokens)."""
-    m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+([\w .-]+?)(?:\s+app)?[.!]?\s*", str(task or ""), re.I)
+def quick_action(task, env=None):
+    """Handle obvious 'open <safe app>' (and Chrome profile) requests locally in milliseconds (0 tokens)."""
+    env = env if env is not None else {}
+    text = str(task or "").strip()
+    pm = (
+        re.fullmatch(r"(?:please\s+)?(?:open|launch|start)\s+(?:google\s+)?chrome\s+(?:with\s+)?(?:profile|as)\s+([\w .'-]+?)[.!]?", text, re.I)
+        or re.fullmatch(r"(?:please\s+)?(?:open|launch|start)\s+(?:my\s+)?([\w .'-]+?)\s+(?:google\s+)?chrome(?:\s+profile)?[.!]?", text, re.I)
+    )
+    if pm:
+        return {"type": "open_app", "name": "chrome", "profile": pm.group(1).strip()}
+    m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+([\w .-]+?)(?:\s+app)?[.!]?\s*", text, re.I)
     if not m:
         return None
     raw = m.group(1).strip().lower()
@@ -437,7 +447,10 @@ def quick_action(task):
                "calculator": "calc", "file explorer": "explorer", "paint": "mspaint"}
     app = aliases.get(raw, raw.removesuffix(".exe"))
     if app in SAFE_APPS:
-        return {"type": "open_app", "name": app}
+        action = {"type": "open_app", "name": app}
+        if app == "chrome" and (env.get("CHROME_PROFILE") or "").strip():
+            action["profile"] = env["CHROME_PROFILE"].strip()
+        return action
     return None
 
 def config_error(env):
