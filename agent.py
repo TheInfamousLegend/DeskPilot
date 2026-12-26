@@ -209,7 +209,7 @@ def run(session, ui, stop):
                          for n, (k, name, x, y, w, h) in enumerate(els, 1))
         hint = "HINT: last 3 actions changed nothing. Try uia_invoke, shell_read, list_windows, zoom, shortcut, or ask via done.\n" if core.stuck(changes) else ""
         asks, past = "\n".join(session["asks"][-10:]), "\n".join(history[-20:])
-        prompt = (f"USER INSTRUCTIONS:\n{asks}\nScreenshot: {image.width}x{image.height}\n"
+        prompt = (f"USER INSTRUCTIONS:\n{asks}\nHome: {os.path.expanduser('~')}\nScreenshot: {image.width}x{image.height}\n"
                   f"Active window: {title}\n{zoom_note}{hint}HISTORY:\n{past}\nUI ELEMENTS:\n{tree}")
         try:
             reply, raw_usage = ask(prompt, capture.encode(image), route, on_note=ui.status)
