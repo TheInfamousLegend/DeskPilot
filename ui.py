@@ -42,11 +42,13 @@ class App:
         self.history_label = tk.Label(self.log_frame, text="", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=640)
         self.history_label.pack(fill="x")
         chips = tk.Frame(r, bg=BG)
-        chips.grid(row=4, column=0, columnspan=5, sticky="w", pady=(6, 0))
+        chips.grid(row=4, column=0, columnspan=5, sticky="ew", pady=(6, 0))
         self.chips = {}
         for name, env in core.MODES.items():
             self.chips[env] = tk.Button(chips, text=name, relief="flat", command=lambda env=env: self.toggle(env))
             self.chips[env].pack(side="left", padx=(0, 6))
+        self.dest_label = tk.Label(chips, text=f"-> {core.provider_label(os.environ)}", bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        self.dest_label.pack(side="right")
         self.paint()
         self.entry.bind("<Return>", self.submit)
         r.bind("<Escape>", lambda e: self.running or r.withdraw())
@@ -198,7 +200,10 @@ class App:
         def work():
             subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or ".", "setup_wizard.py")])
             load_dotenv(override=True)
-            self.post(lambda: self.label.config(text="Settings reloaded. Restart DeskPilot if you changed the shortcut."))
+            self.post(lambda: (
+                self.dest_label.config(text=f"-> {core.provider_label(os.environ)}"),
+                self.label.config(text="Settings reloaded. Restart DeskPilot if you changed the shortcut."),
+            ))
         threading.Thread(target=work, daemon=True).start()
 
     def command(self, name, arg=""):
@@ -208,6 +213,9 @@ class App:
             self.label.config(text=f"{name} {'on' if os.getenv(modes[name]) == '1' else 'off'}")
         elif name == "stop": self.stop()
         elif name == "pause": self.toggle_pause()
+        elif name == "clear":
+            self.overlay.clear()
+            self.label.config(text="Overlay cleared.")
         elif name == "settings": self.open_settings()
         elif name == "save": self.save_playbook(arg)
         elif name == "run": self.run_playbook(arg, use_ai_only=False)
@@ -366,9 +374,10 @@ class App:
             self.overlay.show(a, monitor, hold_ms=hold_ms)
             r = self.root
             bw, bh = max(r.winfo_width(), 640), max(r.winfo_height(), 90)
-            nx, ny = core.bar_position(a["x"], a["y"], bw, bh, monitor, r.winfo_rootx(), r.winfo_rooty())
-            if (nx, ny) != (r.winfo_rootx(), r.winfo_rooty()):
-                self._move_bar(nx, ny)
+            if a["type"] != "label":
+                nx, ny = core.bar_position(a["x"], a["y"], bw, bh, monitor, r.winfo_rootx(), r.winfo_rooty())
+                if (nx, ny) != (r.winfo_rootx(), r.winfo_rooty()):
+                    self._move_bar(nx, ny)
         self.post(draw)
 
     def confirm(self, text, stop, session_ok=False):

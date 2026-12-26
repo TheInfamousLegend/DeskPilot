@@ -54,6 +54,11 @@ def file_op(a, undo_stack, env=None):
     if op == "list":
         entries = sorted(os.listdir(src))[:100]
         return "\n".join(entries) if entries else "(empty folder)"
+    if op == "open_folder":
+        if not os.path.isdir(src):
+            raise FileNotFoundError(f"folder not found: {src}")
+        os.startfile(src)
+        return f"ok: opened {src}"
     if op == "read":
         with open(src, "r", encoding="utf-8", errors="replace") as f:
             text = f.read(8001)

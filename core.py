@@ -9,6 +9,7 @@ NEEDS = {
     "scroll": "x y amount", "type": "text", "hotkey": "keys", "wait": "seconds", "focus": "title",
     "highlight": "x y w h", "done": "", "click_mark": "mark", "open_app": "name", "open_url": "url",
     "list_windows": "", "get_clipboard": "", "zoom": "x y w h",
+    "label": "note", "media_key": "key",
     # v5 background UIA, browser CDP, hybrid native tools, MCP, undo
     "uia_invoke": "name", "uia_set_value": "name text",
     "browser_tabs": "", "browser_click": "selector", "browser_fill": "selector text", "browser_open": "url",
@@ -28,9 +29,12 @@ SAFE_SITES = {
     "netflix": "https://www.netflix.com",
     "discord": "https://discord.com/app",
 }
+MEDIA_KEYS = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}
+KNOWN_FOLDERS = {"downloads": "Downloads", "desktop": "Desktop", "documents": "Documents", "pictures": "Pictures", "music": "Music", "videos": "Videos"}
+FILE_OPS = {"list", "read", "mkdir", "move", "rename", "write", "delete", "open_folder"}
 SHELL_APPS = {"powershell", "pwsh", "cmd", "bash", "wsl", "wt", "terminal", "python", "python3", "py", "regedit", "mmc", "mshta", "wscript", "cscript"}
 MODES = {"turbo": "TURBO", "guide": "GUIDE_ME", "dry": "DRY_RUN", "tts": "TTS", "watch": "TRIGGERS"}
-SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", *MODES}
+SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", "clear", *MODES}
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 KEYS = {"space": 0x20, "tab": 9, "enter": 13, "esc": 27, "backspace": 8, **{f"f{i}": 0x6F + i for i in range(1, 13)}}
 BATCHABLE = {"focus", "hotkey", "type", "wait"}
@@ -263,7 +267,7 @@ def risk(a, window, element):
         if u.scheme != "https" or "@" in u.netloc or len(u.query + u.fragment) > 80 or RISKY.search(a["url"]):
             return "This link needs a check"
     if t == "file_ops":
-        if a["op"] in ("list", "read"):
+        if a["op"] in ("list", "read", "open_folder"):
             return None
         return f"File operation ({a['op']}) modifies disk"
     if t == "mcp_call":
@@ -472,10 +476,29 @@ def quick_action(task, env=None):
         words = prof.lower().split()
         if prof.lower() not in ("google", "my", "the") and not (set(words) & {"on", "in", "and", "with", "for", "from", "to"}):
             return {"type": "open_app", "name": "chrome", "profile": prof}
-    m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+([\w .-]+?)(?:\s+app)?[.!]?\s*", text, re.I)
+    lm = re.fullmatch(r"label\s+(.+)", text, re.I)
+    if lm:
+        return {"type": "label", "note": lm.group(1).strip()[:120]}
+    low = text.lower().rstrip(".!")
+    if low in ("scroll down", "page down"):
+        return {"type": "hotkey", "keys": ["pagedown"]}
+    if low in ("scroll up", "page up"):
+        return {"type": "hotkey", "keys": ["pageup"]}
+    if low in ("mute", "unmute", "toggle mute"):
+        return {"type": "media_key", "key": "mute"}
+    if low in ("volume up", "louder", "turn it up"):
+        return {"type": "media_key", "key": "volume_up"}
+    if low in ("volume down", "quieter", "turn it down"):
+        return {"type": "media_key", "key": "volume_down"}
+    m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start|show)\s+(?:my\s+)?([\w .-]+?)(?:\s+(?:app|folder))?[.!]?\s*", text, re.I)
     if not m:
         return None
     raw = m.group(1).strip().lower()
+    if raw in KNOWN_FOLDERS:
+        folder = os.path.join(os.path.expanduser("~"), KNOWN_FOLDERS[raw])
+        return {"type": "file_ops", "op": "open_folder", "path": folder}
+    if raw == "settings":
+        return {"type": "open_url", "url": "ms-settings:"}
     aliases = {"vs code": "code", "vscode": "code", "google chrome": "chrome", "edge": "msedge",
                "microsoft edge": "msedge", "word": "winword", "powerpoint": "powerpnt",
                "calculator": "calc", "file explorer": "explorer", "paint": "mspaint"}
@@ -497,6 +520,53 @@ def quick_action(task, env=None):
             action["profile"] = env["CHROME_PROFILE"].strip()
         return action
     return None
+
+def window_changed(planned_title, current_title):
+    """Pre-click target guard: detect if another window stole focus while the AI was thinking."""
+    a, b = str(planned_title or "").strip().lower(), str(current_title or "").strip().lower()
+    return bool(a and b and a != b)
+
+def mouse_moved_by_user(expected_pos, actual_pos, threshold=45):
+    """Input guard: yield control if the user moved the physical mouse between steps."""
+    if not expected_pos or not actual_pos:
+        return False
+    dx = actual_pos[0] - expected_pos[0]
+    dy = actual_pos[1] - expected_pos[1]
+    return (dx * dx + dy * dy) ** 0.5 > threshold
+
+def is_local_route(route):
+    base = (route.get("base_url") or "").lower()
+    return "localhost" in base or "127.0.0.1" in base or "[::1]" in base
+
+def provider_label(env):
+    """Short transparent indicator naming who receives screenshots/prompts."""
+    provider = (env.get("PROVIDER") or "anthropic").strip().lower()
+    model = (env.get("MODEL") or ("claude-sonnet-5-6" if provider == "anthropic" else "")).strip()
+    base = (env.get("BASE_URL") or "").lower()
+    if "localhost" in base or "127.0.0.1" in base:
+        who = "local"
+    elif "generativelanguage.googleapis.com" in base:
+        who = "google"
+    elif "openrouter.ai" in base:
+        who = "openrouter"
+    elif "nvidia.com" in base:
+        who = "nvidia"
+    elif provider == "anthropic":
+        who = "anthropic"
+    else:
+        who = "openai"
+    return f"{who}: {model}" if model else who
+
+def friendly_api_error(status_code, model, body=""):
+    if status_code == 429:
+        return f"Rate limit reached on {model}. Wait a few seconds or switch models in /settings."
+    if status_code in (401, 403):
+        return f"API key rejected by {model}. Update it in /settings."
+    if status_code == 404:
+        return f"Model '{model}' not found on this server. Check the model name in /settings."
+    if status_code in (502, 503, 504):
+        return f"'{model}' is temporarily overloaded ({status_code}). Try again shortly."
+    return f"API error ({model}, HTTP {status_code}): {str(body)[:180]}"
 
 def config_error(env):
     provider = env.get("PROVIDER") or "anthropic"

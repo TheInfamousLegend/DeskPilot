@@ -200,6 +200,12 @@ def execute(a, stop):
             subprocess.Popen([chrome, f"--profile-directory={folder}", a["url"]])
             return f"ok: opened {a['url']} in Chrome ({folder})"
         os.startfile(a["url"])
+    elif t == "media_key":
+        vk = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}.get(a.get("key"))
+        if not vk:
+            raise ValueError(f"unknown media key {a.get('key')!r}")
+        user32.keybd_event(vk, 0, 0, 0)
+        user32.keybd_event(vk, 0, 2, 0)
     elif t == "open_url":
         os.startfile(a["url"])
     elif t == "type":

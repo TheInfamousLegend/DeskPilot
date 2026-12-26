@@ -139,6 +139,26 @@ assert core.quick_action("open github.com") == {"type": "open_url", "url": "http
 assert core.quick_action("open powershell") is None  # never bypass approval for shells
 assert core.quick_action("open chrome and search cats") is None  # multi-step goes to LLM
 
+# Opensky-inspired built-ins, guards, and privacy/error helpers
+assert core.quick_action("label Take a break") == {"type": "label", "note": "Take a break"}
+assert core.quick_action("scroll down") == {"type": "hotkey", "keys": ["pagedown"]}
+assert core.quick_action("scroll up") == {"type": "hotkey", "keys": ["pageup"]}
+assert core.quick_action("mute") == {"type": "media_key", "key": "mute"}
+assert core.quick_action("volume up") == {"type": "media_key", "key": "volume_up"}
+assert core.quick_action("open downloads")["op"] == "open_folder"
+assert core.quick_action("open settings") == {"type": "open_url", "url": "ms-settings:"}
+assert core.window_changed("Spotify", "Discord")
+assert not core.window_changed("Spotify", "spotify")
+assert core.mouse_moved_by_user((100, 100), (160, 100))
+assert not core.mouse_moved_by_user((100, 100), (110, 105))
+assert core.provider_label({"PROVIDER": "openai", "BASE_URL": "http://localhost:11434/v1", "MODEL": "qwen3-vl:4b"}) == "local: qwen3-vl:4b"
+assert core.provider_label({"PROVIDER": "openai", "BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai", "MODEL": "gemini-3.5-flash-lite"}) == "google: gemini-3.5-flash-lite"
+assert "Rate limit" in core.friendly_api_error(429, "gemini-3-flash-preview")
+assert "not found" in core.friendly_api_error(404, "bad-model")
+assert core.is_local_route({"base_url": "http://localhost:11434/v1"})
+assert not core.is_local_route({"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"})
+assert core.command_parts("/clear") == ("clear", "")
+
 # Setup wizard env merge helper
 import setup_wizard
 merged = setup_wizard.merge_env("# comment\nPROVIDER=anthropic\nAPI_KEY=old\nCUSTOM=keep\n", {"API_KEY": "new", "HOTKEY": "ctrl+alt+space"})

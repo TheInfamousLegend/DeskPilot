@@ -148,16 +148,60 @@ def open_wizard(env_path=".env", initial=False):
     hk_box = ttk.Combobox(win, textvariable=hotkey_var, values=HOTKEY_CHOICES, state="normal", width=26)
     hk_box.pack(anchor="w", pady=(4, 14))
 
-    def submit():
+    status_lbl = tk.Label(win, text="", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
+    status_lbl.pack(fill="x", pady=(0, 6))
+
+    def current_updates():
         choice = provider_var.get()
         provider = "anthropic" if choice == "claude" else "openai"
-        updates = {
+        return {
             "PROVIDER": provider,
             "API_KEY": key_var.get().strip(),
             "MODEL": model_var.get().strip(),
             "BASE_URL": url_var.get().strip() if choice == "custom" else "",
             "HOTKEY": (hotkey_var.get().strip() or "ctrl+alt+d").lower(),
         }
+
+    def test_connection():
+        import threading, time, requests
+        updates = current_updates()
+        err = core.config_error(updates)
+        if err:
+            status_lbl.config(text=err, fg="#ff6b6b")
+            return
+        status_lbl.config(text="Testing connection...", fg=ACCENT)
+        def work():
+            t0 = time.time()
+            try:
+                if updates["PROVIDER"] == "anthropic":
+                    r = requests.post(
+                        "https://api.anthropic.com/v1/messages",
+                        headers={"x-api-key": updates["API_KEY"], "anthropic-version": "2023-06-01"},
+                        json={"model": updates["MODEL"] or "claude-sonnet-5-6", "max_tokens": 16,
+                              "messages": [{"role": "user", "content": "Say ok"}]},
+                        timeout=15,
+                    )
+                else:
+                    base = (updates["BASE_URL"] or "https://api.openai.com/v1").rstrip("/")
+                    r = requests.post(
+                        f"{base}/chat/completions",
+                        headers={"Authorization": f"Bearer {updates['API_KEY']}"},
+                        json={"model": updates["MODEL"], "max_tokens": 16,
+                              "messages": [{"role": "user", "content": "Say ok"}]},
+                        timeout=15,
+                    )
+                dt = time.time() - t0
+                if r.ok:
+                    msg, color = f"Connected in {dt:.1f}s ({updates['MODEL'] or 'default'}).", "#7ee787"
+                else:
+                    msg, color = core.friendly_api_error(r.status_code, updates["MODEL"] or "default", r.text), "#ff6b6b"
+            except Exception as e:
+                msg, color = f"Connection failed: {e}", "#ff6b6b"
+            win.after(0, lambda: status_lbl.config(text=msg, fg=color))
+        threading.Thread(target=work, daemon=True).start()
+
+    def submit():
+        updates = current_updates()
         err = core.config_error(updates)
         if err:
             messagebox.showerror("Check your settings", err, parent=win)
@@ -171,6 +215,8 @@ def open_wizard(env_path=".env", initial=False):
     tk.Button(btns, text="Save & Start DeskPilot" if initial else "Save Settings",
               command=submit, bg=ACCENT, fg="#14213d", relief="flat",
               font=("Segoe UI", 10, "bold"), padx=14, pady=6).pack(side="left")
+    tk.Button(btns, text="Test connection", command=test_connection, bg=INPUT_BG, fg=ACCENT,
+              relief="flat", font=("Segoe UI", 10), padx=12, pady=6).pack(side="left", padx=(8, 0))
     tk.Button(btns, text="Cancel", command=win.destroy, bg=INPUT_BG, fg=FG,
               relief="flat", font=("Segoe UI", 10), padx=14, pady=6).pack(side="left", padx=(8, 0))
 

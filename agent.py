@@ -163,18 +163,28 @@ def run(session, ui, stop):
     on = lambda name: os.getenv(name) == "1"
     speak = lambda msg: voice.speak(msg) if on("TTS") else None
 
-    # Instant zero-token fast path for obvious "open <safe app/site>" commands (works even on small/slow models).
+    # Instant zero-token fast path for obvious local commands (apps, sites, folders, labels, media, scroll).
     qa = core.quick_action(session["asks"][-1], os.environ) if session["asks"] else None
     if qa and not on("DRY_RUN") and not on("GUIDE_ME"):
-        target_label = qa.get("name") or qa.get("url")
-        ui.status(f"Opening {target_label}...")
+        if qa["type"] == "label":
+            ui.highlight({"type": "label", "x": 0, "y": 0, "note": qa["note"]}, capture.active_monitor(), hold_ms=5000)
+            ui.log(f"0 [local] label: {qa['note']}")
+            return f"Showing label: {qa['note']}"
+        if qa["type"] == "file_ops" and qa.get("op") == "open_folder":
+            res = tools.file_op(qa, session["undo"])
+            ui.log(f"0 [local] open_folder: {res}")
+            return f"Opened {os.path.basename(qa['path'])}." if str(res).startswith("ok") else str(res)
+        target_label = qa.get("name") or qa.get("url") or qa.get("key") or " ".join(qa.get("keys") or [])
+        ui.status(f"Running {qa['type']}: {target_label}...")
         res = actions.execute(qa, stop)
         history.append(f"0. {json.dumps(qa)} -> {res}")
         ui.log(f"0 [local] {qa['type']}: {res}")
         logging.info("0 [local] %s -> %s", qa, res)
-        msg = f"Opened {target_label}." if str(res).startswith("ok") else f"Could not open {target_label}: {res}"
+        msg = f"Done: {target_label}." if str(res).startswith("ok") else f"Could not run {target_label}: {res}"
         speak(msg)
         return msg
+
+    bad, changes, zoom_region, last_agent_pos = 0, [], None, None
 
     def hold():
         while not stop.is_set() and (ui.paused.is_set() or ui.typing):
@@ -190,16 +200,25 @@ def run(session, ui, stop):
         hold()
         if stop.is_set():
             break
+        # Opensky-style input guard: yield cleanly if the user grabbed the mouse between steps.
+        if last_agent_pos and core.mouse_moved_by_user(last_agent_pos, actions.mouse.position):
+            last_agent_pos = None
+            ui.paused.set()
+            ui.status("Paused — you moved the mouse. Press Ctrl+Shift+P to resume.")
+            hold()
+            if stop.is_set():
+                break
         steered = absorb()
         if steered:
             zoom_region = None
         window, title = actions.user32.GetForegroundWindow(), capture.active_title()
+        planned_title = title
         if core.blocked(title, os.environ):
             speak("Blocked window.")
             return f"Blocked window: {title}. Switch away, then send a follow-up."
         route = core.choose_model(os.environ, step, changes, bad, steered)
         cmax = _coord_max(route)
-        ui.status(f"Step {step} [{route['tier']}]: looking")
+        ui.status(f"Step {step} [{route['tier']} · {route['model']}]: looking")
         ui.clear()
         time.sleep(0.05)
         full_monitor = capture.active_monitor()
@@ -234,9 +253,27 @@ def run(session, ui, stop):
             say, batch = core.parse(reply)
             bad = 0
         except requests.RequestException as e:
+            status_code = getattr(e.response, "status_code", 0)
             err_body = getattr(e.response, "text", "")[:300]
-            logging.warning("API error (%s): %s %s", route["model"], e, err_body)
-            return f"API error ({route['model']}): {e} {err_body}"
+            logging.warning("API error (%s, HTTP %s): %s %s", route["model"], status_code, e, err_body)
+            # Same-provider 429 failover (never falls back from a local model to a cloud model!).
+            fast_model = (os.getenv("FAST_MODEL") or "").strip()
+            if status_code == 429 and not core.is_local_route(route) and fast_model and route["model"] != fast_model:
+                alt = dict(route, tier="fast", model=fast_model)
+                ui.status(f"Rate limit on {route['model']}, trying {fast_model}...")
+                try:
+                    reply, raw_usage = ask(prompt, capture.encode(image), alt, on_note=ui.status)
+                    core.add_usage(usage, raw_usage, alt["provider"], alt["model"])
+                    ui.set_usage(core.format_usage(usage))
+                    say, batch = core.parse(reply)
+                    route = alt
+                    cmax = _coord_max(route)
+                    bad = 0
+                except requests.RequestException as e2:
+                    sc2 = getattr(e2.response, "status_code", 0)
+                    return core.friendly_api_error(sc2, fast_model, getattr(e2.response, "text", ""))
+            else:
+                return core.friendly_api_error(status_code, route["model"], err_body)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             bad += 1
             history.append(f"{step}. invalid reply: {e}")
@@ -267,6 +304,17 @@ def run(session, ui, stop):
                 title = capture.active_title()
                 if core.blocked(title, os.environ):
                     break
+                # Pre-click target guard: if a different window stole focus while the AI was thinking, re-plan.
+                if kind in ("click", "double_click", "right_click", "drag", "click_mark") and core.window_changed(planned_title, title):
+                    history.append(f"{step}. skipped {kind}: window changed from {planned_title!r} to {title!r}")
+                    ui.log(f"{step} target changed -> re-checking")
+                    break
+                if kind == "label":
+                    ui.highlight({"type": "label", "x": 0, "y": 0, "note": str(raw.get("note", ""))}, view_monitor, hold_ms=5000)
+                    result = "ok"
+                    history.append(f"{step}. {json.dumps(raw)} -> {result}")
+                    ui.log(f"{step} [{route['tier']}] label: {str(raw.get('note', ''))[:40]}")
+                    continue
                 if kind == "zoom":
                     zoom_region = core.clip_region(raw, view_monitor, scale, coord_max=cmax)
                     result = f"zooming into {zoom_region[2]}x{zoom_region[3]} region next turn"
@@ -368,6 +416,8 @@ def run(session, ui, stop):
                     ui.clear()
                     before = capture.thumb(full_monitor)
                     result = actions.execute(a, stop)
+                    if a["type"] in actions.POINTER:
+                        last_agent_pos = actions.mouse.position
                     wait = 3.0 if kind.startswith("open_") else 0.3 if turbo else 1.0
                     moved = capture.wait_change(before, full_monitor, stop, wait)
                     if kind not in ("wait", "move"):
