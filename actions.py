@@ -1,4 +1,4 @@
-import ctypes, json, os, shutil, subprocess, time
+import ctypes, os, time
 import pyperclip
 from ctypes import wintypes
 import pyautogui
@@ -11,11 +11,9 @@ keyboard = Controller()
 mouse = Mouse()
 POINTER = {"click", "double_click", "right_click", "move", "drag", "scroll"}
 
-def focus_handle(hwnd, restore=False):
+def focus_handle(hwnd):
     """Attach to the foreground thread so Windows allows the switch; tap Alt as a fallback."""
-    if not hwnd or not user32.IsWindow(hwnd):
-        return False
-    if restore and user32.IsIconic(hwnd):
+    if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)
     me = ctypes.windll.kernel32.GetCurrentThreadId()
     other = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
@@ -60,7 +58,7 @@ def focus(title):
     needle = title.lower()
     for hwnd, name in _enum_windows():
         if needle in name.lower():
-            return "ok" if focus_handle(hwnd, restore=True) else "failed: could not focus window"
+            return "ok" if focus_handle(hwnd) else "failed: could not focus window"
     return f"no window matching {title!r}"
 
 def get_clipboard(limit=4000):
@@ -74,93 +72,11 @@ def get_clipboard(limit=4000):
         return text[:limit] + f"\n... (truncated from {len(text)} chars)"
     return text
 
-def _find_chrome_exe():
-    for candidate in (
-        shutil.which("chrome"),
-        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-    ):
-        if candidate and os.path.isfile(candidate):
-            return candidate
-    return None
-
-def resolve_chrome_profile(wanted):
-    """Resolve a profile display name, Google account name, or folder ('Profile 2') via Chrome Local State."""
-    needle = str(wanted or "").strip().lower()
-    if not needle:
-        return None
-    ls = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\Local State")
-    if not os.path.isfile(ls):
-        return wanted
-    with open(ls, "r", encoding="utf-8") as f:
-        info = (json.load(f).get("profile") or {}).get("info_cache") or {}
-    # 1) Exact folder match, 2) exact display name, 3) substring on display or account name.
-    for folder in info:
-        if folder.lower() == needle:
-            return folder
-    for folder, meta in info.items():
-        if (meta.get("name") or "").strip().lower() == needle:
-            return folder
-    for folder, meta in info.items():
-        hay = f"{meta.get('name') or ''} {meta.get('gaia_name') or ''}".lower()
-        if needle in hay:
-            return folder
-    return None
-
-def find_start_menu_app(wanted):
-    """Find any installed Windows app shortcut (.lnk) matching `wanted` (exact then substring)."""
-    needle = str(wanted or "").strip().lower().removesuffix(".exe")
-    if not needle:
-        return None
-    roots = [
-        os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs"),
-        os.path.expandvars(r"%ProgramData%\Microsoft\Windows\Start Menu\Programs"),
-    ]
-    exact, partial = None, None
-    for root in roots:
-        if not os.path.isdir(root):
-            continue
-        for dirpath, _, files in os.walk(root):
-            for fn in files:
-                if not fn.lower().endswith(".lnk"):
-                    continue
-                stem = fn[:-4].strip().lower()
-                if "uninstall" in stem:
-                    continue
-                full = os.path.join(dirpath, fn)
-                if stem == needle:
-                    exact = full
-                    break
-                if partial is None and needle in stem:
-                    partial = full
-            if exact:
-                break
-        if exact:
-            break
-    return exact or partial
-
-def _glide_to(tx, ty, stop, steps=8, step_s=0.015):
-    """Move the cursor smoothly to (tx, ty) via SetCursorPos so hover states trigger and motion is visible."""
-    sx, sy = mouse.position
-    for i in range(1, steps + 1):
-        if stop.is_set():
-            return False
-        t = i / steps
-        eased = 1 - (1 - t) ** 3  # cubic ease-out
-        nx = round(sx + (tx - sx) * eased)
-        ny = round(sy + (ty - sy) * eased)
-        user32.SetCursorPos(nx, ny)
-        stop.wait(step_s)
-    user32.SetCursorPos(int(tx), int(ty))
-    return True
-
 def execute(a, stop):
     t = a["type"]
     if t in POINTER:
-        if not _glide_to(a["x"], a["y"], stop):
-            return "stopped"
-        stop.wait(0.05)
+        mouse.position = (a["x"], a["y"])  # pynput handles negative multi-monitor coordinates
+        time.sleep(0.05)
     if t == "click": mouse.click(Button.left)
     elif t == "double_click": mouse.click(Button.left, 2)
     elif t == "right_click": mouse.click(Button.right)
@@ -177,39 +93,8 @@ def execute(a, stop):
         finally:
             mouse.release(Button.left)
     elif t == "scroll": mouse.scroll(0, int(a["amount"]))  # positive = up
-    elif t == "open_app" and a["name"].lower().removesuffix(".exe") == "chrome" and a.get("profile"):
-        chrome = _find_chrome_exe()
-        if not chrome:
-            return "failed: chrome.exe not found"
-        folder = resolve_chrome_profile(a["profile"])
-        if not folder:
-            return f"failed: Chrome profile {a['profile']!r} not found"
-        subprocess.Popen([chrome, f"--profile-directory={folder}"])
-        return f"ok: opened Chrome ({folder})"
-    elif t == "open_app":
-        try:
-            os.startfile(a["name"])
-        except OSError:
-            lnk = find_start_menu_app(a["name"])
-            if not lnk:
-                return f"failed: no installed app found matching {a['name']!r}"
-            os.startfile(lnk)
-            return f"ok: opened {os.path.basename(lnk)[:-4]}"
-    elif t == "open_url" and a.get("profile"):
-        chrome = _find_chrome_exe()
-        folder = resolve_chrome_profile(a["profile"]) if chrome else None
-        if chrome and folder:
-            subprocess.Popen([chrome, f"--profile-directory={folder}", a["url"]])
-            return f"ok: opened {a['url']} in Chrome ({folder})"
-        os.startfile(a["url"])
-    elif t == "media_key":
-        vk = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}.get(a.get("key"))
-        if not vk:
-            raise ValueError(f"unknown media key {a.get('key')!r}")
-        user32.keybd_event(vk, 0, 0, 0)
-        user32.keybd_event(vk, 0, 2, 0)
-    elif t == "open_url":
-        os.startfile(a["url"])
+    elif t in ("open_app", "open_url"):
+        os.startfile(a["url"] if t == "open_url" else a["name"])
     elif t == "type":
         if len(a["text"]) > 80:
             try:

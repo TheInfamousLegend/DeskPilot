@@ -42,13 +42,11 @@ class App:
         self.history_label = tk.Label(self.log_frame, text="", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=640)
         self.history_label.pack(fill="x")
         chips = tk.Frame(r, bg=BG)
-        chips.grid(row=4, column=0, columnspan=5, sticky="ew", pady=(6, 0))
+        chips.grid(row=4, column=0, columnspan=5, sticky="w", pady=(6, 0))
         self.chips = {}
         for name, env in core.MODES.items():
             self.chips[env] = tk.Button(chips, text=name, relief="flat", command=lambda env=env: self.toggle(env))
             self.chips[env].pack(side="left", padx=(0, 6))
-        self.dest_label = tk.Label(chips, text=f"-> {core.provider_label(os.environ)}", bg=BG, fg=MUTED, font=("Segoe UI", 8))
-        self.dest_label.pack(side="right")
         self.paint()
         self.entry.bind("<Return>", self.submit)
         r.bind("<Escape>", lambda e: self.running or r.withdraw())
@@ -68,7 +66,7 @@ class App:
         self.start_tray()
         self.poll()
         # Show the bar briefly on launch so new users immediately know DeskPilot is ready.
-        hk = (os.getenv("HOTKEY") or "ctrl+alt+d").title()
+        hk = (os.getenv("HOTKEY") or "ctrl+alt+space").title()
         self.root.after(200, lambda: (self.show(), self.label.config(text=f"DeskPilot is ready! Press {hk} anytime, type a task, and press Enter.")))
 
     def _new_session(self):
@@ -177,7 +175,7 @@ class App:
         # Zero-token deterministic replay first; seamlessly self-heal with LLM on failure.
         self.running = True
         stop = self.kill.new_run()
-        self._refocus_previous()
+        actions.focus_handle(self.previous)
         def work():
             try:
                 with capture.thread_context():
@@ -200,10 +198,7 @@ class App:
         def work():
             subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or ".", "setup_wizard.py")])
             load_dotenv(override=True)
-            self.post(lambda: (
-                self.dest_label.config(text=f"-> {core.provider_label(os.environ)}"),
-                self.label.config(text="Settings reloaded. Restart DeskPilot if you changed the shortcut."),
-            ))
+            self.post(lambda: self.label.config(text="Settings reloaded. Restart DeskPilot if you changed the shortcut."))
         threading.Thread(target=work, daemon=True).start()
 
     def command(self, name, arg=""):
@@ -213,9 +208,6 @@ class App:
             self.label.config(text=f"{name} {'on' if os.getenv(modes[name]) == '1' else 'off'}")
         elif name == "stop": self.stop()
         elif name == "pause": self.toggle_pause()
-        elif name == "clear":
-            self.overlay.clear()
-            self.label.config(text="Overlay cleared.")
         elif name == "settings": self.open_settings()
         elif name == "save": self.save_playbook(arg)
         elif name == "run": self.run_playbook(arg, use_ai_only=False)
@@ -244,7 +236,7 @@ class App:
         self.root.mainloop()
 
     def hotkey(self):
-        mods, vk = core.parse_hotkey(os.getenv("HOTKEY") or "ctrl+alt+d")
+        mods, vk = core.parse_hotkey(os.getenv("HOTKEY") or "ctrl+alt+space")
         if not user32.RegisterHotKey(None, 1, mods | 0x4000, vk):
             self.post(lambda: (self.show(), self.label.config(text="Hotkey is taken. Set HOTKEY in .env and restart.")))
         user32.RegisterHotKey(None, 2, 0x0002 | 0x0004 | 0x4000, 0x50)  # Ctrl+Shift+P
@@ -269,7 +261,7 @@ class App:
         if self.paused.is_set():
             self.paused.clear()
             self.label.config(text="Resumed")
-            self._refocus_previous()
+            actions.focus_handle(self.previous)
         else:
             self.paused.set()
             self.label.config(text="Paused. Type a correction, or resume with Ctrl+Shift+P.")
@@ -295,18 +287,10 @@ class App:
     def post(self, fn):
         self.q.put(fn)
 
-    def _refocus_previous(self):
-        if self.previous and self.previous != self.bar_hwnd and not user32.IsIconic(self.previous):
-            actions.focus_handle(self.previous)
-
     def poll(self):
         while not self.q.empty():
             self.q.get()()
-        fg = user32.GetForegroundWindow()
-        # Keep self.previous fresh whenever the user switches windows, even if they click the bar directly.
-        if fg and fg != self.bar_hwnd and fg != self.overlay.hwnd and user32.IsWindowVisible(fg):
-            self.previous = fg
-        self.typing = fg == self.bar_hwnd and bool(self.entry.get())
+        self.typing = user32.GetForegroundWindow() == self.bar_hwnd and bool(self.entry.get())
         self.root.after(30, self.poll)
 
     def _move_bar(self, x, y):
@@ -336,19 +320,19 @@ class App:
         if name:
             self.command(name, arg)
             if self.running and not self.paused.is_set():
-                self._refocus_previous()
+                actions.focus_handle(self.previous)
             return
         if self.running:
             self.notes.put(task)
             self.label.config(text=f"{'Heard' if from_voice else 'Queued'}: {task}")
-            self._refocus_previous()
+            actions.focus_handle(self.previous)
             return
         self.session["asks"].append(task)
         self.running = True
         if from_voice:
             self.label.config(text=f"Heard: {task}")
         stop = self.kill.new_run()
-        self._refocus_previous()
+        actions.focus_handle(self.previous)
         def work():
             try:
                 with capture.thread_context():
@@ -382,10 +366,9 @@ class App:
             self.overlay.show(a, monitor, hold_ms=hold_ms)
             r = self.root
             bw, bh = max(r.winfo_width(), 640), max(r.winfo_height(), 90)
-            if a["type"] != "label":
-                nx, ny = core.bar_position(a["x"], a["y"], bw, bh, monitor, r.winfo_rootx(), r.winfo_rooty())
-                if (nx, ny) != (r.winfo_rootx(), r.winfo_rooty()):
-                    self._move_bar(nx, ny)
+            nx, ny = core.bar_position(a["x"], a["y"], bw, bh, monitor, r.winfo_rootx(), r.winfo_rooty())
+            if (nx, ny) != (r.winfo_rootx(), r.winfo_rooty()):
+                self._move_bar(nx, ny)
         self.post(draw)
 
     def confirm(self, text, stop, session_ok=False):

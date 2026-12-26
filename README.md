@@ -19,7 +19,7 @@ No talking needed, no coding needed, no editing config files.
 
 ## How to use it
 
-* Press **`Ctrl + Alt + D`** anytime to open the bar.
+* Press **`Ctrl + Alt + Space`** anytime to open the bar.
 * Type what you want in plain English and press **Enter**.
 * **No microphone needed** — typing works out of the box.
 
