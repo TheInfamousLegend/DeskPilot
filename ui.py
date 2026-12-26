@@ -1,8 +1,9 @@
-import ctypes, json, os, queue, threading
+import ctypes, json, os, queue, subprocess, sys, threading
 import tkinter as tk
 import pystray
 from PIL import Image
 from ctypes import wintypes
+from dotenv import load_dotenv
 import actions, agent, capture, core, mcp_client, overlay, replay, safety, tools, triggers, voice
 
 user32 = ctypes.windll.user32
@@ -26,7 +27,7 @@ class App:
         tk.Button(r, text="Stop (Esc)", command=self.stop, bg=ACCENT, relief="flat").grid(row=0, column=2, padx=(6, 0))
         for col, (name, cmd) in enumerate((("Pause", self.toggle_pause), ("Log", self.toggle_log)), 3):
             tk.Button(r, text=name, command=cmd, relief="flat").grid(row=0, column=col, padx=(6, 0))
-        self.label = tk.Label(r, text="What should I do?", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=640)
+        self.label = tk.Label(r, text="Type what you want done (example: Open Notepad and type hello)", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=640)
         self.label.grid(row=1, column=0, columnspan=5, sticky="ew")
         self.ask_row = tk.Frame(r, bg=BG)
         self.allow_btn = tk.Button(self.ask_row, text="Allow", width=10, command=lambda: self.answer and self.answer("allow"))
@@ -64,6 +65,9 @@ class App:
         threading.Thread(target=self.hotkey, daemon=True).start()
         self.start_tray()
         self.poll()
+        # Show the bar briefly on launch so new users immediately know DeskPilot is ready.
+        hk = (os.getenv("HOTKEY") or "ctrl+alt+space").title()
+        self.root.after(200, lambda: (self.show(), self.label.config(text=f"DeskPilot is ready! Press {hk} anytime, type a task, and press Enter.")))
 
     def _new_session(self):
         return {"asks": [], "history": [], "usage": core.new_usage(), "allow": set(), "undo": []}
@@ -94,6 +98,7 @@ class App:
             mode("TTS", "TTS"), mode("Triggers (watch)", "TRIGGERS"),
             item("Pause/Resume", do(self.toggle_pause)),
             item("Undo last file op", do(lambda: self.command("undo"))),
+            item("Settings (API key & shortcut)", do(lambda: self.command("settings"))),
             item("New session", do(lambda: self.command("new"))),
             item("Open logs", do(lambda: (os.makedirs("logs", exist_ok=True), os.startfile("logs")))),
             item("Open playbooks", do(lambda: (os.makedirs(PLAYBOOKS, exist_ok=True), os.startfile(PLAYBOOKS)))),
@@ -188,6 +193,14 @@ class App:
             self.post(lambda: self.finish(result))
         threading.Thread(target=work, daemon=True).start()
 
+    def open_settings(self):
+        self.label.config(text="Opening Settings window...")
+        def work():
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or ".", "setup_wizard.py")])
+            load_dotenv(override=True)
+            self.post(lambda: self.label.config(text="Settings reloaded. Restart DeskPilot if you changed the shortcut."))
+        threading.Thread(target=work, daemon=True).start()
+
     def command(self, name, arg=""):
         modes = core.MODES
         if name in modes:
@@ -195,6 +208,7 @@ class App:
             self.label.config(text=f"{name} {'on' if os.getenv(modes[name]) == '1' else 'off'}")
         elif name == "stop": self.stop()
         elif name == "pause": self.toggle_pause()
+        elif name == "settings": self.open_settings()
         elif name == "save": self.save_playbook(arg)
         elif name == "run": self.run_playbook(arg, use_ai_only=False)
         elif name == "run-ai": self.run_playbook(arg, use_ai_only=True)
@@ -216,7 +230,7 @@ class App:
             self.tray.title = "DeskPilot"
             self.label.config(text="New session")
         else:
-            self.label.config(text="Commands: /new /stop /pause /guide /turbo /dry /tts /watch /undo /triggers /save <name> /run <name> /run-ai <name>")
+            self.label.config(text="Commands: /settings /new /stop /pause /guide /turbo /dry /tts /watch /undo /save <name> /run <name>")
 
     def run(self):
         self.root.mainloop()

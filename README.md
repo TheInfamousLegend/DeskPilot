@@ -1,69 +1,93 @@
-# DeskPilot v5
-A local-first, privacy-hardened Windows desktop agent — faster, cheaper, and more extensible than pure screenshot/video agents.
+# DeskPilot
 
-## Setup (Windows 10 2004+ or 11, Python 3.10+)
-    py -m venv .venv
-    .venv\Scripts\activate
-    pip install -r requirements.txt
-    copy .env.example .env      (then add your API_KEY)
-    py main.py
+Type what you want done on your Windows PC, and DeskPilot does it for you.  
+No talking needed, no coding needed, no editing config files.
 
-Optional extras:
-- **Voice input (push-to-talk):** `pip install sounddevice` (then set `VOICE_HOTKEY=ctrl+alt+v` and `STT_API_KEY`, or use `PROVIDER=openai`).
-- **Browser DOM control (no mouse move):** `pip install playwright` and launch Chrome/Edge with `--remote-debugging-port=9222` (`browser_tabs` works without Playwright).
-- **MCP servers:** add `mcp_servers.json` (or click **Edit mcp_servers.json** in the tray menu).
-- **Local triggers:** add `triggers.json` (or click **Edit triggers.json** in the tray menu) and toggle **watch**.
+---
 
-## What makes v5 better than Skydive
-1. **Background UIA + Browser DOM (doesn't hijack your mouse):** `uia_invoke` / `uia_set_value` operate Windows controls directly via UI Automation patterns (refuses password fields); `browser_tabs` / `browser_open` / `browser_click` / `browser_fill` drive Chrome/Edge via CDP.
-2. **Hybrid native tools + MCP:** `file_ops` (list, read, mkdir, move, rename, write with backup, **Recycle-Bin-only** delete, before→after previews, `/undo`), strictly allowlisted read-only `shell_read` (no pipes/chaining/redirection), and a built-in stdlib JSON-RPC **MCP client** (`mcp_list`, `mcp_call`).
-3. **Zero-token self-healing playbooks:** `/run <name>` replays deterministic steps (`open_app`, `open_url`, `focus`, `hotkey`, `wait`, `uia_invoke`, `file_ops`, `browser_*`) in milliseconds at **$0**. If a step fails or contains redacted input, it hands off seamlessly to the AI to finish and self-heal. (`/run-ai <name>` skips replay.)
-4. **Smart model routing:** Set `FAST_MODEL` (e.g., a cheap cloud model or local Ollama/LM Studio OpenAI-compatible model) for routine mid-run steps; DeskPilot automatically escalates to `MODEL` on step 1, user steering, invalid replies, or stuck loops.
-5. **Local privacy firewall (before upload):** Automatically blacks out UIA `IsPassword` fields, overlapping `BLOCKLIST` windows, and `REDACT_REGIONS` (`toast` masks bottom-right Windows notifications by default) right on the screenshot copy before JPEG encoding. `redact_secrets()` also masks common API keys/tokens in clipboard, file, shell, and MCP output.
-6. **Zero-token local triggers (`triggers.json`):** Watches folders (`new_file`) and window titles (`window_title`) locally while idle; prompts for confirmation by default before launching a playbook or task.
+## Start in 3 easy steps
 
-## Use & Slash Commands
-- `Ctrl+Alt+Space` opens the floating bar. Type a task and press Enter (voice is optional).
-- Type while running to steer mid-turn. `Ctrl+Shift+P` pauses/resumes. `Esc`, Stop, or primary-screen corners stop immediately.
-- Mode chips (and tray menu) toggle live: **turbo**, **guide**, **dry**, **tts**, **watch**.
-- Slash commands: `/new` `/stop` `/pause` `/guide` `/turbo` `/dry` `/tts` `/watch` `/undo` `/triggers` `/save <name>` `/run <name>` `/run-ai <name>`
+1. **Download this folder**  
+   Click the green **Code** button at the top of this page → **Download ZIP** → unzip it anywhere.
+2. **Double-click `Start DeskPilot.bat`**  
+   The first time, it sets itself up automatically (takes about 30–60 seconds).  
+   *(If it says Python is missing, it opens python.org for you — install Python and check **"Add python.exe to PATH"**, then double-click `Start DeskPilot.bat` again.)*
+3. **Paste your AI key in the popup window**  
+   Click **Save & Start DeskPilot**. That's it!
 
-### Example `triggers.json`
-```json
-[
-  {
-    "name": "pdf-downloads",
-    "type": "new_file",
-    "path": "~/Downloads",
-    "pattern": "*.pdf",
-    "prompt": "Summarize the new PDF filename and suggest a folder.",
-    "cooldown_sec": 30,
-    "require_confirm": true
-  }
-]
-```
+---
 
-### Example `mcp_servers.json`
-```json
-{
-  "servers": {
-    "filesystem": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/docs"],
-      "readonly_tools": ["read_file", "list_directory"]
-    }
-  }
-}
-```
+## How to use it
 
-## Files
-`core.py` (pure logic), `privacy.py` (screenshot redaction), `capture.py` (screenshots, zoom, UIA scan/Invoke/Value, blocked window boxes), `actions.py` (mouse, keyboard, windows, clipboard), `tools.py` (Recycle Bin `file_ops`, undo stack, `shell_read`), `browser_cdp.py` (optional Chrome/Edge CDP), `mcp_client.py` (stdlib MCP stdio client), `replay.py` (zero-token playbook replay + heal handoff), `triggers.py` (local watcher), `overlay.py` (alpha click-through overlay), `voice.py` (optional STT + SAPI TTS), `agent.py` (smart-routed loop, caching, usage), `ui.py` (bar, chips, tray), `safety.py` (kill switch), `main.py` (startup), `test_local.py` (offline checks).
+* Press **`Ctrl + Alt + Space`** anytime to open the bar.
+* Type what you want in plain English and press **Enter**.
+* **No microphone needed** — typing works out of the box.
 
-## Verify offline
-    python test_local.py
+**Good first tries:**
+* `Open Notepad and type hello`
+* `Show me where the Start button is`
+* `List the files in my Downloads folder`
+* `Open YouTube in my browser`
 
-## Limits
-- Not a sandbox: always review approvals (especially `file_ops`, `mcp_call`, and `open_app`).
-- Cannot control elevated (Administrator) apps unless DeskPilot is also elevated.
-- Long pastes restore only text clipboard contents, so copied images/files are lost.
-- `SAVE_SHOTS=1` saves thumbnails in `logs/run_*` (skips sensitive windows/elements, keeps last 5 runs).
+While it works, you can type a quick correction in the bar anytime (like *"no, click the other one"*).
+
+---
+
+## Safety & stopping
+
+* **Stop right away:** Press **`Esc`**, click **Stop**, or push your mouse into any corner of your main screen.
+* **Pause / Resume:** Press **`Ctrl + Shift + P`** or click **Pause**.
+* **Asks first:** DeskPilot pauses and asks **Allow / Deny** before deleting, sending, buying, running commands, or opening unfamiliar apps.
+* **Deleted files go to the Recycle Bin** (never permanently wiped).
+* **Privacy:** Password fields, overlapping blocked apps (like 1Password or banking windows), and bottom-right Windows notifications are automatically blacked out before screenshots are sent.
+
+---
+
+## The little buttons at the bottom
+
+| Button | What it does |
+| --- | --- |
+| **turbo** | Moves faster with shorter pauses |
+| **guide** | Only highlights where to click so you do it yourself |
+| **dry** | Practice mode — shows what it *would* do without touching anything |
+| **tts** | Reads short updates out loud |
+| **watch** | Watches for local triggers you set up (`triggers.json`) |
+
+Want to change your API key or shortcut later? Type **`/settings`** in the bar, or right-click the **DeskPilot icon** by your clock → **Settings**.
+
+---
+
+## Common fixes
+
+* **Shortcut doesn't open the bar:** Open **Settings** (tray icon by your clock) and pick a different shortcut, then restart DeskPilot.
+* **Can't click inside an admin app:** Right-click `Start DeskPilot.bat` → **Run as administrator**.
+* **Want to start fresh:** Type **`/new`** in the bar.
+* **Undo the last file move/edit:** Type **`/undo`** in the bar.
+
+---
+
+<details>
+<summary><b>Advanced features & developer setup (optional)</b></summary>
+
+DeskPilot also includes power-user features that stay out of your way until you want them:
+
+* **Background UIA & Browser DOM control:** Uses Windows UI Automation (`uia_invoke` / `uia_set_value`, refuses password fields) and optional Chrome/Edge CDP (`browser_cdp.py`, `pip install playwright`, `--remote-debugging-port=9222`) to act without hijacking your mouse.
+* **Hybrid native tools & MCP:** Safe `file_ops` (with `/undo` and Recycle-Bin-only deletes), strictly allowlisted read-only `shell_read`, and a stdlib JSON-RPC MCP client configured via `mcp_servers.json`.
+* **Zero-token self-healing playbooks:** Save a task with `/save <name>` and replay it at $0 with `/run <name>` (falls back to AI automatically if a step changes or contains redacted text). Use `/run-ai <name>` to skip deterministic replay.
+* **Smart model routing:** Set `FAST_MODEL` (cloud or local Ollama/LM Studio OpenAI-compatible URL) in `.env` to run routine steps cheaply and escalate to `MODEL` only on step 1, steering, invalid replies, or stuck loops.
+* **Local event triggers:** Add `new_file` or `window_title` rules in `triggers.json` (0 tokens while idle; asks confirmation by default), reload with `/triggers`, and toggle **watch**.
+* **Optional voice input:** Run `pip install sounddevice` inside `.venv`, then set `VOICE_HOTKEY=ctrl+alt+v` and `STT_API_KEY` (or use `PROVIDER=openai`) in `.env`.
+* **All slash commands:** `/settings` `/new` `/stop` `/pause` `/guide` `/turbo` `/dry` `/tts` `/watch` `/undo` `/triggers` `/save <name>` `/run <name>` `/run-ai <name>`
+* **Manual setup & tests:**
+  ```powershell
+  py -m venv .venv
+  .venv\Scripts\activate
+  pip install -r requirements.txt
+  python test_local.py
+  py main.py
+  ```
+
+### Files
+`Start DeskPilot.bat` (one-click launcher), `setup_wizard.py` (GUI setup/settings), `core.py` (pure logic), `privacy.py` (screenshot redaction), `capture.py` (screenshots, zoom, UIA Invoke/Value, blocked-window masking), `actions.py` (mouse, keyboard, windows, clipboard), `tools.py` (Recycle Bin `file_ops`, undo, `shell_read`), `browser_cdp.py` (optional CDP), `mcp_client.py` (MCP stdio client), `replay.py` (zero-token replay + heal), `triggers.py` (local watcher), `overlay.py` (alpha click-through overlay), `voice.py` (optional STT + SAPI TTS), `agent.py` (loop, routing, caching, usage), `ui.py` (bar, chips, tray), `safety.py` (kill switch), `main.py` (startup), `test_local.py` (offline checks).
+
+</details>

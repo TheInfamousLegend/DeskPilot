@@ -120,6 +120,12 @@ assert core.command_parts("/undo") == ("undo", "")
 assert core.command_parts("/run-ai demo") == ("run-ai", "demo")
 assert core.command_parts("/triggers") == ("triggers", "")
 assert core.command_parts("/watch") == ("watch", "")
+assert core.command_parts("/settings") == ("settings", "")
+
+# Setup wizard env merge helper
+import setup_wizard
+merged = setup_wizard.merge_env("# comment\nPROVIDER=anthropic\nAPI_KEY=old\nCUSTOM=keep\n", {"API_KEY": "new", "HOTKEY": "ctrl+alt+space"})
+assert "# comment" in merged and "API_KEY=new" in merged and "CUSTOM=keep" in merged and "HOTKEY=ctrl+alt+space" in merged
 
 # Smart model routing
 env_r = {"PROVIDER": "anthropic", "API_KEY": "k", "MODEL": "claude-sonnet-5-6", "FAST_MODEL": "claude-haiku-x", "ESCALATE_AFTER_STUCK": "2"}
