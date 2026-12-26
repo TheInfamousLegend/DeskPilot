@@ -1,0 +1,183 @@
+"""Offline checks: python test_local.py"""
+import json, os, tempfile
+import core
+
+# --- v2/v3 regression checks ---
+assert core.to_screen({"type": "click", "x": 640, "y": 360}, 0.5, (0, 0, 2560, 1440))["x"] == 1280
+assert core.to_screen({"type": "click", "x": 0, "y": 9999}, 1, (0, 0, 1920, 1080)) == {"type": "click", "x": 5, "y": 1074}
+assert core.normalize(["Control", "Super", "Return", "Escape"]) == ["ctrl", "win", "enter", "esc"]
+assert core.parse_hotkey("alt+space") == (1, 0x20)
+assert core.parse_hotkey("ctrl+alt+space") == (3, 0x20)
+assert core.parse_hotkey("ctrl+shift+k") == (6, ord("K"))
+assert core.parse_hotkey("ctrl+tab") == (2, 9)
+assert core.risk({"type": "type", "text": "npm install x"}, "Notepad", "")
+assert core.risk({"type": "type", "text": "abc"}, "Sign in", "Password")
+assert core.risk({"type": "hotkey", "keys": ["Return"]}, "Notepad", "")
+assert core.risk({"type": "type", "text": "hello"}, "Notepad", "") is None
+assert core.blocked("Bitwarden", {}) and not core.blocked("Notepad", {})
+assert core.parse('x {"say":"ok","actions":[{"type":"hotkey","keys":["Control","s"]}]} y')[1][0]["keys"] == ["ctrl", "s"]
+for bad in ("not json", '{"action":{"type":"click"}}', '{"actions":[]}'):
+    try:
+        core.parse(bad)
+        raise AssertionError(bad)
+    except (ValueError, KeyError):
+        pass
+assert "MODEL" in core.config_error({"PROVIDER": "openai", "API_KEY": "k", "MODEL": ""})
+assert core.config_error({"API_KEY": "k"}) is None
+assert "VOICE_HOTKEY" in core.config_error({"API_KEY": "k", "VOICE_HOTKEY": "ctrl+boguskey"})
+assert core.config_error({"API_KEY": "k", "VOICE_HOTKEY": "ctrl+alt+v"}) is None
+
+left = (-1920, 0, 1920, 1080)
+main = (0, 0, 2560, 1440)
+assert core.to_screen({"type": "click", "x": 100, "y": 50}, 1, left)["x"] == -1820
+assert core.pick_monitor([main, left], "auto", (-100, 10)) == left
+assert core.pick_monitor([main, left], "2", (0, 0)) == left
+assert core.pick_monitor([left, main], "9", (0, 0)) == main
+
+flat = bytes(14400)
+assert not core.changed(flat, bytes([255]) + flat[1:])
+assert core.changed(flat, bytes([60] * 3) + flat[3:])
+assert core.changed(flat, bytes([3]) * 14400)
+assert core.stuck([True, False, False, False]) and not core.stuck([False, False])
+
+mark = core.parse('{"actions":[{"type":"click_mark","mark":1}]}')[1][0]
+assert core.resolve_mark(mark, [("ButtonControl", "Delete", 10, 20, 40, 10)])["x"] == 30
+assert core.risk(core.resolve_mark(mark, [("ButtonControl", "Delete", 0, 0, 4, 4)]), "", "")
+assert core.risk({"type": "open_app", "name": "notepad"}, "", "") is None
+assert core.risk({"type": "open_app", "name": "powershell"}, "", "")
+assert core.risk({"type": "open_url", "url": "https://example.com"}, "", "") is None
+for url in ("http://example.com", "https://a@evil.com", "https://x.com/?d=" + "a" * 99):
+    assert core.risk({"type": "open_url", "url": url}, "", ""), url
+for bad in ({"type": "open_url", "url": "file:///c:/x"}, {"type": "open_app", "name": "c:\\x.bat"}):
+    try:
+        core.parse(json.dumps({"actions": [bad]}))
+        raise AssertionError(bad)
+    except ValueError:
+        pass
+assert core.command("/Turbo") == "turbo" and core.command("/bogus") == "unknown" and core.command("open notepad") is None
+
+# --- v4 checks ---
+_, acts = core.parse('{"say":"check","actions":[{"type":"list_windows"}]}')
+assert acts[0]["type"] == "list_windows"
+_, acts = core.parse('{"say":"clip","actions":[{"type":"get_clipboard"}]}')
+assert acts[0]["type"] == "get_clipboard"
+_, acts = core.parse('{"say":"zoom","actions":[{"type":"zoom","x":100,"y":50,"w":200,"h":120}]}')
+assert acts[0]["type"] == "zoom"
+assert core.clip_region({"x": 100, "y": 50, "w": 200, "h": 100}, main, 0.5) == (200, 100, 400, 200)
+assert core.clip_region({"x": -20, "y": 5, "w": 10, "h": 10}, left, 1.0) == (-1920, 5, 32, 32)
+bx, by = core.bar_position(-1000, 60, 640, 100, left, cur_x=-1300, cur_y=40)
+assert left[0] <= bx <= left[0] + left[2] - 640 and by > 500
+assert core.approval_key({"type": "open_app", "name": "Discord"}, "Desktop", "") == "open_app:discord"
+assert core.approval_key({"type": "open_app", "name": "powershell"}, "Desktop", "") is None
+assert core.approval_key({"type": "open_url", "url": "https://docs.python.org/3/"}, "Browser", "") == "open_url:docs.python.org"
+assert core.command_parts("/save my-flow_1") == ("save", "my-flow_1")
+assert core.valid_playbook_name("morning-setup_2") and not core.valid_playbook_name("../evil")
+u = core.new_usage()
+core.add_usage(u, {"input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 2000, "cache_creation_input_tokens": 0}, "anthropic", "claude-sonnet-5-6")
+assert u["input"] == 3000 and u["cached"] == 2000 and "3.0k in (2.0k cached) / 500 out" in core.format_usage(u)
+
+# --- v5 checks ---
+# Background UIA & browser CDP parsing/risk
+assert core.parse('{"actions":[{"type":"uia_invoke","name":"Save"}]}')[1][0]["type"] == "uia_invoke"
+assert core.risk({"type": "uia_invoke", "name": "Delete All"}, "App", "")
+assert core.risk({"type": "uia_set_value", "name": "Password", "text": "abc"}, "Login", "")
+assert core.risk({"type": "uia_set_value", "name": "Search", "text": "cats"}, "App", "") is None
+assert core.parse('{"actions":[{"type":"browser_fill","selector":"#q","text":"hello"}]}')[1][0]["type"] == "browser_fill"
+assert core.approval_key({"type": "browser_open", "url": "https://example.com"}, "Chrome", "") == "open_url:example.com"
+
+# shell_read strict allowlist & metacharacter block
+assert core.validate_shell_read("git status") == "git status"
+assert core.validate_shell_read("Get-ChildItem C:\\temp") == "Get-ChildItem C:\\temp"
+for bad_cmd in ("git status; rm -rf /", "dir | findstr x", "whoami && calc", "powershell -c evil", "echo hi > out.txt", "ls $(whoami)"):
+    try:
+        core.validate_shell_read(bad_cmd)
+        raise AssertionError(f"should reject: {bad_cmd}")
+    except ValueError:
+        pass
+
+# file_ops validation & path containment
+assert core.parse('{"actions":[{"type":"file_ops","op":"list","path":"C:/temp"}]}')[1][0]["op"] == "list"
+assert core.risk({"type": "file_ops", "op": "list", "path": "C:/temp"}, "", "") is None
+assert core.risk({"type": "file_ops", "op": "read", "path": "C:/temp/a.txt"}, "", "") is None
+assert core.risk({"type": "file_ops", "op": "delete", "path": "C:/temp/a.txt"}, "", "")
+try:
+    core.validate_file_path(r"C:\Windows\System32\cmd.exe")
+    raise AssertionError("should block system dir")
+except ValueError:
+    pass
+with tempfile.TemporaryDirectory() as tmp:
+    allowed = os.path.join(tmp, "note.txt")
+    assert core.validate_file_path(allowed, roots=[tmp]) == os.path.normpath(allowed)
+    try:
+        core.validate_file_path(os.path.join(tmp, "..", "escape.txt"), roots=[tmp])
+        raise AssertionError("should block root escape")
+    except ValueError:
+        pass
+
+# MCP risk & command checks
+assert core.risk({"type": "mcp_call", "server": "fs", "tool": "write_file"}, "", "")
+assert core.command_parts("/undo") == ("undo", "")
+assert core.command_parts("/run-ai demo") == ("run-ai", "demo")
+assert core.command_parts("/triggers") == ("triggers", "")
+assert core.command_parts("/watch") == ("watch", "")
+
+# Smart model routing
+env_r = {"PROVIDER": "anthropic", "API_KEY": "k", "MODEL": "claude-sonnet-5-6", "FAST_MODEL": "claude-haiku-x", "ESCALATE_AFTER_STUCK": "2"}
+assert core.choose_model(env_r, step=1, changes=[])["tier"] == "main"  # step 1 plans on main
+assert core.choose_model(env_r, step=2, changes=[True])["tier"] == "fast"  # routine step routes fast
+assert core.choose_model(env_r, step=3, changes=[False, False])["tier"] == "main"  # stuck escalates
+assert core.choose_model(env_r, step=3, changes=[True], bad_replies=1)["tier"] == "main"
+assert core.choose_model(env_r, step=3, changes=[True], steered=True)["tier"] == "main"
+assert core.choose_model({"PROVIDER": "anthropic", "API_KEY": "k"}, step=2, changes=[True])["tier"] == "main"
+
+# Privacy secret & region redaction
+assert "sk-ant-" not in core.redact_secrets("key=sk-ant-api03-1234567890abcdef123456")
+assert "ghp_" not in core.redact_secrets("token ghp_1234567890abcdefghij12345")
+boxes = core.parse_redact_regions("toast;10,20,300,80", (0, 0, 1000, 500))
+assert boxes[0] == (720, 410, 280, 90) and boxes[1] == (10, 20, 300, 80)
+
+# Playbook v2 & self-healing prompt
+pb = core.build_playbook("v5-demo", ["Open notepad"], [
+    '1. {"type": "open_app", "name": "notepad"} -> ok',
+    '2. {"type": "uia_set_value", "name": "Editor", "text": "my-secret"} -> ok',
+    '3. {"type": "open_url", "url": "https://example.com/a?tok=secret"} -> ok',
+])
+assert pb["version"] == 2 and "my-secret" not in json.dumps(pb) and "tok=secret" not in json.dumps(pb)
+assert core.is_redacted_placeholder(pb["steps"][1]["text"])
+hp = core.playbook_prompt(pb, done_steps=["open_app: ok"], failed_note="step 2 redacted")
+assert "Already completed deterministically" in hp and "step 2 redacted" in hp
+
+# Triggers validation
+tr = core.validate_triggers([{"name": "dl", "type": "new_file", "path": "~/Downloads", "pattern": "*.pdf", "prompt": "Check it"}])
+assert tr[0]["require_confirm"] is True and tr[0]["cooldown_sec"] == 30
+try:
+    core.validate_triggers([{"type": "window_title", "match": "err", "playbook": "../bad"}])
+    raise AssertionError("should reject invalid playbook name")
+except ValueError:
+    pass
+
+# Real offline file_ops + undo check inside a temp directory
+import tools
+with tempfile.TemporaryDirectory() as tmp:
+    undo = []
+    f = os.path.join(tmp, "hello.txt")
+    tools.file_op({"op": "write", "path": f, "text": "v1"}, undo, env={"FILE_ROOTS": tmp})
+    assert open(f, encoding="utf-8").read() == "v1"
+    tools.file_op({"op": "write", "path": f, "text": "v2"}, undo, env={"FILE_ROOTS": tmp})
+    assert open(f, encoding="utf-8").read() == "v2"
+    msg = tools.undo_last(undo)
+    assert "Undid write" in msg and open(f, encoding="utf-8").read() == "v1"
+    # Clean up shadow backup created during test
+    if os.path.isdir(tools.UNDO_DIR):
+        for fn in os.listdir(tools.UNDO_DIR):
+            if fn.endswith("_hello.txt"):
+                os.remove(os.path.join(tools.UNDO_DIR, fn))
+    f2 = os.path.join(tmp, "moved.txt")
+    tools.file_op({"op": "move", "path": f, "dest": f2}, undo, env={"FILE_ROOTS": tmp})
+    assert os.path.exists(f2) and not os.path.exists(f)
+    msg = tools.undo_last(undo)
+    assert "Undid move" in msg and os.path.exists(f)
+    listed = tools.file_op({"op": "list", "path": tmp}, undo, env={"FILE_ROOTS": tmp})
+    assert "hello.txt" in listed
+
+print("All checks passed")

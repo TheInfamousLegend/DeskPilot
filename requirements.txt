@@ -1,0 +1,13 @@
+mss
+Pillow
+pyautogui
+pynput
+requests
+python-dotenv
+uiautomation
+pyperclip
+pystray
+# Optional push-to-talk voice input:
+# sounddevice
+# Optional Chrome/Edge DOM control (browser_click / browser_fill / browser_open):
+# playwright

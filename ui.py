@@ -1,0 +1,380 @@
+import ctypes, json, os, queue, threading
+import tkinter as tk
+import pystray
+from PIL import Image
+from ctypes import wintypes
+import actions, agent, capture, core, mcp_client, overlay, replay, safety, tools, triggers, voice
+
+user32 = ctypes.windll.user32
+BG, FG, ACCENT, MUTED = "#14213d", "#ffffff", "#fca311", "#b8c0d4"
+PLAYBOOKS = "playbooks"
+
+class App:
+    def __init__(self):
+        self.q, self.running, self.previous, self.answer = queue.Queue(), False, 0, None
+        self.paused, self.notes, self.typing, self.lines = threading.Event(), queue.Queue(), False, []
+        self.session = self._new_session()
+        self.recorder = voice.Recorder()
+        r = self.root = tk.Tk()
+        r.overrideredirect(True)
+        r.attributes("-topmost", True)
+        r.configure(bg=BG, padx=12, pady=10)
+        self.entry = tk.Entry(r, font=("Segoe UI", 14), width=42, bg=BG, fg=FG, insertbackground=ACCENT, relief="flat")
+        self.entry.grid(row=0, column=0, sticky="ew")
+        self.mic_btn = tk.Button(r, text="Mic", command=self.toggle_voice, relief="flat", bg=MUTED)
+        self.mic_btn.grid(row=0, column=1, padx=(8, 0))
+        tk.Button(r, text="Stop (Esc)", command=self.stop, bg=ACCENT, relief="flat").grid(row=0, column=2, padx=(6, 0))
+        for col, (name, cmd) in enumerate((("Pause", self.toggle_pause), ("Log", self.toggle_log)), 3):
+            tk.Button(r, text=name, command=cmd, relief="flat").grid(row=0, column=col, padx=(6, 0))
+        self.label = tk.Label(r, text="What should I do?", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=640)
+        self.label.grid(row=1, column=0, columnspan=5, sticky="ew")
+        self.ask_row = tk.Frame(r, bg=BG)
+        self.allow_btn = tk.Button(self.ask_row, text="Allow", width=10, command=lambda: self.answer and self.answer("allow"))
+        self.session_btn = tk.Button(self.ask_row, text="Allow (session)", width=14, command=lambda: self.answer and self.answer("session"))
+        self.deny_btn = tk.Button(self.ask_row, text="Deny", width=10, command=lambda: self.answer and self.answer("deny"))
+        self.allow_btn.pack(side="left", padx=4)
+        self.session_btn.pack(side="left", padx=4)
+        self.deny_btn.pack(side="left", padx=4)
+        self.log_frame = tk.Frame(r, bg=BG)
+        self.usage_label = tk.Label(self.log_frame, text="", bg=BG, fg=ACCENT, anchor="w", justify="left", font=("Segoe UI", 9))
+        self.usage_label.pack(fill="x")
+        self.history_label = tk.Label(self.log_frame, text="", bg=BG, fg=MUTED, anchor="w", justify="left", wraplength=640)
+        self.history_label.pack(fill="x")
+        chips = tk.Frame(r, bg=BG)
+        chips.grid(row=4, column=0, columnspan=5, sticky="w", pady=(6, 0))
+        self.chips = {}
+        for name, env in core.MODES.items():
+            self.chips[env] = tk.Button(chips, text=name, relief="flat", command=lambda env=env: self.toggle(env))
+            self.chips[env].pack(side="left", padx=(0, 6))
+        self.paint()
+        self.entry.bind("<Return>", self.submit)
+        r.bind("<Escape>", lambda e: self.running or r.withdraw())
+        r.update()
+        self.bar_hwnd = user32.GetParent(r.winfo_id())
+        user32.SetWindowDisplayAffinity(self.bar_hwnd, 0x11)
+        self.overlay = overlay.Overlay(r)
+        r.withdraw()
+        self.kill = safety.KillSwitch()
+        self.watcher = triggers.TriggerWatcher(
+            on_trigger=lambda trig, detail: self.post(lambda: self.handle_trigger(trig, detail)),
+            is_enabled=lambda: os.getenv("TRIGGERS") == "1",
+            exclude_hwnd=self.bar_hwnd,
+        )
+        self.watcher.start()
+        threading.Thread(target=self.hotkey, daemon=True).start()
+        self.start_tray()
+        self.poll()
+
+    def _new_session(self):
+        return {"asks": [], "history": [], "usage": core.new_usage(), "allow": set(), "undo": []}
+
+    def paint(self):
+        for env, chip in self.chips.items():
+            chip.config(bg=ACCENT if os.getenv(env) == "1" else MUTED)
+        self.mic_btn.config(bg=ACCENT if self.recorder.active else MUTED)
+
+    def toggle(self, env):
+        os.environ[env] = "0" if os.getenv(env) == "1" else "1"
+        self.paint()
+        self.tray.update_menu()
+
+    def _open_or_create(self, path, default):
+        if not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(default, f, indent=2)
+        os.startfile(path)
+
+    def start_tray(self):
+        item = pystray.MenuItem
+        do = lambda fn: lambda icon, entry: self.post(fn)
+        mode = lambda label, env: item(label, do(lambda: self.toggle(env)), checked=lambda entry: os.getenv(env) == "1")
+        menu = pystray.Menu(
+            item("Show bar", do(self.show), default=True),
+            mode("Turbo", "TURBO"), mode("Guide Me", "GUIDE_ME"), mode("Dry Run", "DRY_RUN"),
+            mode("TTS", "TTS"), mode("Triggers (watch)", "TRIGGERS"),
+            item("Pause/Resume", do(self.toggle_pause)),
+            item("Undo last file op", do(lambda: self.command("undo"))),
+            item("New session", do(lambda: self.command("new"))),
+            item("Open logs", do(lambda: (os.makedirs("logs", exist_ok=True), os.startfile("logs")))),
+            item("Open playbooks", do(lambda: (os.makedirs(PLAYBOOKS, exist_ok=True), os.startfile(PLAYBOOKS)))),
+            item("Edit triggers.json", do(lambda: self._open_or_create("triggers.json", []))),
+            item("Edit mcp_servers.json", do(lambda: self._open_or_create("mcp_servers.json", {"servers": {}}))),
+            item("Exit", do(self.exit)))
+        self.tray = pystray.Icon("DeskPilot", Image.new("RGB", (64, 64), ACCENT), "DeskPilot", menu)
+        self.tray.run_detached()
+
+    def exit(self):
+        self.kill.stop.set()
+        self.watcher.stop()
+        self.recorder.stop()
+        mcp_client.manager.close_all()
+        self.overlay.close()
+        self.tray.stop()
+        self.root.quit()
+
+    def handle_trigger(self, trig, detail):
+        if self.running:
+            return
+        cmd_text = f"/run {trig['playbook']}" if trig["playbook"] else f"{trig['prompt']}\n(Trigger event: {detail})"
+        if not trig["require_confirm"]:
+            self.submit_text(cmd_text)
+            return
+        self.show()
+        self.entry.delete(0, "end")
+        self.entry.insert(0, cmd_text)
+        self.label.config(text=f"Trigger '{trig['name']}': {detail}. Press Enter to run, or Esc to dismiss.")
+
+    def toggle_voice(self):
+        if self.recorder.active:
+            self.recorder.stop()
+            self.paint()
+            return
+        self.show()
+        def on_text(text):
+            self.post(lambda: (self.paint(), self.submit_text(text, from_voice=True)))
+        def on_status(msg):
+            self.post(lambda: (self.paint(), self.label.config(text=msg)))
+        self.recorder.start(on_text, on_status)
+        self.paint()
+
+    def save_playbook(self, name):
+        if not core.valid_playbook_name(name):
+            self.label.config(text="Usage: /save <name> (letters, digits, - or _)")
+            return
+        if not self.session["asks"]:
+            self.label.config(text="Nothing to save yet.")
+            return
+        os.makedirs(PLAYBOOKS, exist_ok=True)
+        path = os.path.join(PLAYBOOKS, f"{name}.json")
+        data = core.build_playbook(name, self.session["asks"], self.session["history"])
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        self.label.config(text=f"Saved playbook '{name}' ({len(data['steps'])} steps, typed text redacted).")
+
+    def run_playbook(self, name, use_ai_only=False):
+        if self.running:
+            self.label.config(text="Stop the current run before /run")
+            return
+        if not core.valid_playbook_name(name):
+            self.label.config(text="Usage: /run <name>")
+            return
+        path = os.path.join(PLAYBOOKS, f"{name}.json")
+        if not os.path.exists(path):
+            self.label.config(text=f"Playbook '{name}' not found in {PLAYBOOKS}/")
+            return
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if use_ai_only:
+            self.submit_text(core.playbook_prompt(data))
+            return
+        # Zero-token deterministic replay first; seamlessly self-heal with LLM on failure.
+        self.running = True
+        stop = self.kill.new_run()
+        actions.focus_handle(self.previous)
+        def work():
+            try:
+                with capture.thread_context():
+                    status, done, reason = replay.run(data, self.session, self, stop)
+                    if status == "done":
+                        result = f"Replay finished ({len(done)} steps, 0 tokens)."
+                    elif status == "stopped":
+                        result = reason
+                    else:
+                        self.status(f"Self-healing with AI: {reason}")
+                        self.session["asks"].append(core.playbook_prompt(data, done, reason))
+                        result = agent.run(self.session, self, stop)
+            except Exception as e:
+                result = f"Error: {e}"
+            self.post(lambda: self.finish(result))
+        threading.Thread(target=work, daemon=True).start()
+
+    def command(self, name, arg=""):
+        modes = core.MODES
+        if name in modes:
+            self.toggle(modes[name])
+            self.label.config(text=f"{name} {'on' if os.getenv(modes[name]) == '1' else 'off'}")
+        elif name == "stop": self.stop()
+        elif name == "pause": self.toggle_pause()
+        elif name == "save": self.save_playbook(arg)
+        elif name == "run": self.run_playbook(arg, use_ai_only=False)
+        elif name == "run-ai": self.run_playbook(arg, use_ai_only=True)
+        elif name == "undo":
+            try:
+                self.label.config(text=tools.undo_last(self.session["undo"]))
+            except Exception as e:
+                self.label.config(text=f"Undo failed: {e}")
+        elif name == "triggers":
+            count, err = self.watcher.reload()
+            self.label.config(text=err or f"Reloaded {count} trigger(s). Toggle 'watch' to arm.")
+        elif name == "new" and self.running:
+            self.label.config(text="Stop the run before /new")
+        elif name == "new":
+            self.session = self._new_session()
+            self.lines = []
+            self.history_label.config(text="")
+            self.usage_label.config(text="")
+            self.tray.title = "DeskPilot"
+            self.label.config(text="New session")
+        else:
+            self.label.config(text="Commands: /new /stop /pause /guide /turbo /dry /tts /watch /undo /triggers /save <name> /run <name> /run-ai <name>")
+
+    def run(self):
+        self.root.mainloop()
+
+    def hotkey(self):
+        mods, vk = core.parse_hotkey(os.getenv("HOTKEY") or "ctrl+alt+space")
+        if not user32.RegisterHotKey(None, 1, mods | 0x4000, vk):
+            self.post(lambda: (self.show(), self.label.config(text="Hotkey is taken. Set HOTKEY in .env and restart.")))
+        user32.RegisterHotKey(None, 2, 0x0002 | 0x0004 | 0x4000, 0x50)  # Ctrl+Shift+P
+        voice_hk = (os.getenv("VOICE_HOTKEY") or "").strip()
+        if voice_hk:
+            vm, vvk = core.parse_hotkey(voice_hk)
+            if not user32.RegisterHotKey(None, 3, vm | 0x4000, vvk):
+                self.post(lambda: self.status(f"VOICE_HOTKEY ({voice_hk}) is taken by another app."))
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x0312:
+                if msg.wParam == 1:
+                    self.post(self.show)
+                elif msg.wParam == 2:
+                    self.post(self.toggle_pause)
+                elif msg.wParam == 3:
+                    self.post(self.toggle_voice)
+
+    def toggle_pause(self):
+        if not self.running:
+            return
+        if self.paused.is_set():
+            self.paused.clear()
+            self.label.config(text="Resumed")
+            actions.focus_handle(self.previous)
+        else:
+            self.paused.set()
+            self.label.config(text="Paused. Type a correction, or resume with Ctrl+Shift+P.")
+
+    def toggle_log(self):
+        if self.log_frame.winfo_ismapped():
+            self.log_frame.grid_forget()
+        else:
+            self.log_frame.grid(row=3, column=0, columnspan=5, sticky="ew", pady=(4, 0))
+
+    def log(self, line):
+        def add():
+            self.lines = (self.lines + [line])[-8:]
+            self.history_label.config(text="\n".join(self.lines))
+        self.post(add)
+
+    def set_usage(self, text):
+        def update():
+            self.usage_label.config(text=text)
+            self.tray.title = f"DeskPilot — {text}"[:120] if text else "DeskPilot"
+        self.post(update)
+
+    def post(self, fn):
+        self.q.put(fn)
+
+    def poll(self):
+        while not self.q.empty():
+            self.q.get()()
+        self.typing = user32.GetForegroundWindow() == self.bar_hwnd and bool(self.entry.get())
+        self.root.after(30, self.poll)
+
+    def _move_bar(self, x, y):
+        user32.SetWindowPos(self.bar_hwnd, -1, int(x), int(y), 0, 0, 0x0001 | 0x0010)
+
+    def show(self):
+        current = user32.GetForegroundWindow()
+        if current != self.bar_hwnd:
+            self.previous = current
+        self.root.deiconify()
+        if not self.running:
+            left, top, width, height = capture.active_monitor()
+            bw = max(self.root.winfo_reqwidth(), 640)
+            self._move_bar(left + (width - bw) // 2, top + 40)
+        self.root.lift()
+        self.entry.focus_force()
+
+    def submit(self, _=None):
+        task = self.entry.get().strip()
+        if not task:
+            return
+        self.entry.delete(0, "end")
+        self.submit_text(task)
+
+    def submit_text(self, task, from_voice=False):
+        name, arg = core.command_parts(task)
+        if name:
+            self.command(name, arg)
+            if self.running and not self.paused.is_set():
+                actions.focus_handle(self.previous)
+            return
+        if self.running:
+            self.notes.put(task)
+            self.label.config(text=f"{'Heard' if from_voice else 'Queued'}: {task}")
+            actions.focus_handle(self.previous)
+            return
+        self.session["asks"].append(task)
+        self.running = True
+        if from_voice:
+            self.label.config(text=f"Heard: {task}")
+        stop = self.kill.new_run()
+        actions.focus_handle(self.previous)
+        def work():
+            try:
+                with capture.thread_context():
+                    result = agent.run(self.session, self, stop)
+            except Exception as e:
+                result = f"Error: {e}"
+            self.post(lambda: self.finish(result))
+        threading.Thread(target=work, daemon=True).start()
+
+    def finish(self, result):
+        self.running = False
+        self.paused.clear()
+        self.overlay.clear()
+        self.label.config(text=result)
+
+    def stop(self):
+        if self.running:
+            self.kill.stop.set()
+            self.label.config(text="Stopping")
+        else:
+            self.root.withdraw()
+
+    def status(self, text):
+        self.post(lambda: self.label.config(text=text))
+
+    def clear(self):
+        self.post(self.overlay.clear)
+
+    def highlight(self, a, monitor, hold_ms=None):
+        def draw():
+            self.overlay.show(a, monitor, hold_ms=hold_ms)
+            r = self.root
+            bw, bh = max(r.winfo_width(), 640), max(r.winfo_height(), 90)
+            nx, ny = core.bar_position(a["x"], a["y"], bw, bh, monitor, r.winfo_rootx(), r.winfo_rooty())
+            if (nx, ny) != (r.winfo_rootx(), r.winfo_rooty()):
+                self._move_bar(nx, ny)
+        self.post(draw)
+
+    def confirm(self, text, stop, session_ok=False):
+        reply, ready = [], threading.Event()
+        def choose(choice):
+            reply.append(choice)
+            ready.set()
+        def open_prompt():
+            self.answer = choose
+            self.label.config(text=text)
+            if session_ok:
+                self.session_btn.pack(side="left", padx=4, before=self.deny_btn)
+            else:
+                self.session_btn.pack_forget()
+            self.ask_row.grid(row=2, column=0, columnspan=5, pady=(8, 0))
+            self.root.deiconify()
+        self.post(open_prompt)
+        while not ready.wait(0.1) and not stop.is_set():
+            pass
+        self.post(self.ask_row.grid_forget)
+        if stop.is_set():
+            return "deny"
+        return reply[0] if reply else "deny"
