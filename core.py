@@ -9,7 +9,6 @@ NEEDS = {
     "scroll": "x y amount", "type": "text", "hotkey": "keys", "wait": "seconds", "focus": "title",
     "highlight": "x y w h", "done": "", "click_mark": "mark", "open_app": "name", "open_url": "url",
     "list_windows": "", "get_clipboard": "", "zoom": "x y w h",
-    "label": "note", "media_key": "key",
     # v5 background UIA, browser CDP, hybrid native tools, MCP, undo
     "uia_invoke": "name", "uia_set_value": "name text",
     "browser_tabs": "", "browser_click": "selector", "browser_fill": "selector text", "browser_open": "url",
@@ -17,24 +16,9 @@ NEEDS = {
     "mcp_list": "", "mcp_call": "server tool", "undo_last": "",
 }
 SAFE_APPS = {"notepad", "calc", "explorer", "mspaint", "chrome", "msedge", "firefox", "winword", "excel", "powerpnt", "code", "spotify"}
-SAFE_SITES = {
-    "youtube": "https://www.youtube.com",
-    "google": "https://www.google.com",
-    "gmail": "https://mail.google.com",
-    "github": "https://github.com",
-    "reddit": "https://www.reddit.com",
-    "chatgpt": "https://chatgpt.com",
-    "claude": "https://claude.ai",
-    "twitch": "https://www.twitch.tv",
-    "netflix": "https://www.netflix.com",
-    "discord": "https://discord.com/app",
-}
-MEDIA_KEYS = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}
-KNOWN_FOLDERS = {"downloads": "Downloads", "desktop": "Desktop", "documents": "Documents", "pictures": "Pictures", "music": "Music", "videos": "Videos"}
-FILE_OPS = {"list", "read", "mkdir", "move", "rename", "write", "delete", "open_folder"}
 SHELL_APPS = {"powershell", "pwsh", "cmd", "bash", "wsl", "wt", "terminal", "python", "python3", "py", "regedit", "mmc", "mshta", "wscript", "cscript"}
 MODES = {"turbo": "TURBO", "guide": "GUIDE_ME", "dry": "DRY_RUN", "tts": "TTS", "watch": "TRIGGERS"}
-SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", "clear", *MODES}
+SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", *MODES}
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 KEYS = {"space": 0x20, "tab": 9, "enter": 13, "esc": 27, "backspace": 8, **{f"f{i}": 0x6F + i for i in range(1, 13)}}
 BATCHABLE = {"focus", "hotkey", "type", "wait"}
@@ -78,12 +62,7 @@ def parse(reply):
     actions = data.get("actions") or [data["action"]]
     if not isinstance(actions, list) or not actions:
         raise ValueError("actions must be a non-empty list")
-    for i, a in enumerate(actions):
-        if isinstance(a, dict) and "type" not in a and len(a) == 1:
-            k, v = next(iter(a.items()))
-            if k in NEEDS and isinstance(v, dict):
-                a = {"type": k, **v}
-                actions[i] = a
+    for a in actions:
         kind = a["type"]
         missing = [f for f in NEEDS[kind].split() if a.get(f) is None]
         if missing:
@@ -92,8 +71,6 @@ def parse(reply):
             raise ValueError(f"{kind} only allows http(s)")
         if kind == "open_app" and (not re.fullmatch(r"[\w .-]+", str(a["name"])) or ".." in a["name"]):
             raise ValueError("open_app takes a plain app name, no paths or arguments")
-        if kind == "open_app" and a.get("profile") is not None and not re.fullmatch(r"[\w .'-]{1,64}", str(a["profile"])):
-            raise ValueError("open_app profile contains unsupported characters")
         if kind == "zoom" and (float(a["w"]) <= 0 or float(a["h"]) <= 0):
             raise ValueError("zoom width and height must be positive")
         if kind == "click_mark":
@@ -166,18 +143,10 @@ def parse_redact_regions(spec, monitor):
                 boxes.append((max(0, x), max(0, y), min(width, w), min(height, h)))
     return boxes
 
-def to_screen(a, scale, monitor, coord_max=None):
-    """Map screenshot pixels (or normalized 0..coord_max coordinates) to virtual-screen pixels."""
+def to_screen(a, scale, monitor):
+    """Screenshot pixels -> virtual-screen pixels on monitor (left, top, width, height)."""
     a = dict(a)
     left, top, width, height = monitor
-    if coord_max:
-        for key, offset, size in (("x", left, width), ("y", top, height), ("x2", left, width), ("y2", top, height)):
-            if a.get(key) is not None:
-                a[key] = offset + max(5, min(size - 6, round((float(a[key]) / coord_max) * size)))
-        for key, size in (("w", width), ("h", height)):
-            if a.get(key) is not None:
-                a[key] = max(1, round((float(a[key]) / coord_max) * size))
-        return a
     for key, offset, size in (("x", left, width), ("y", top, height), ("x2", left, width), ("y2", top, height)):
         if a.get(key) is not None:
             a[key] = offset + max(5, min(size - 6, round(a[key] / scale)))  # stay out of kill corners
@@ -186,15 +155,9 @@ def to_screen(a, scale, monitor, coord_max=None):
             a[key] = max(1, round(a[key] / scale))
     return a
 
-def clip_region(a, monitor, scale, min_size=32, coord_max=None):
-    """Zoom action in screenshot pixels (or normalized 0..coord_max) -> clamped (left, top, width, height)."""
+def clip_region(a, monitor, scale, min_size=32):
+    """Zoom action in screenshot pixels -> clamped (left, top, width, height) in virtual-screen pixels."""
     left, top, width, height = monitor
-    if coord_max:
-        x = max(0, min(width - min_size, round((float(a["x"]) / coord_max) * width)))
-        y = max(0, min(height - min_size, round((float(a["y"]) / coord_max) * height)))
-        w = max(min_size, min(width - x, round((float(a["w"]) / coord_max) * width)))
-        h = max(min_size, min(height - y, round((float(a["h"]) / coord_max) * height)))
-        return (left + x, top + y, w, h)
     x = max(0, min(width - min_size, round(a["x"] / scale)))
     y = max(0, min(height - min_size, round(a["y"] / scale)))
     w = max(min_size, min(width - x, round(a["w"] / scale)))
@@ -267,7 +230,7 @@ def risk(a, window, element):
         if u.scheme != "https" or "@" in u.netloc or len(u.query + u.fragment) > 80 or RISKY.search(a["url"]):
             return "This link needs a check"
     if t == "file_ops":
-        if a["op"] in ("list", "read", "open_folder"):
+        if a["op"] in ("list", "read"):
             return None
         return f"File operation ({a['op']}) modifies disk"
     if t == "mcp_call":
@@ -463,111 +426,6 @@ def blocked(window, env):
         return True
     return bool(allow) and not any(w in title for w in allow)
 
-def quick_action(task, env=None):
-    """Handle obvious 'open <safe app>' (and Chrome profile) requests locally in milliseconds (0 tokens)."""
-    env = env if env is not None else {}
-    text = str(task or "").strip()
-    pm = (
-        re.fullmatch(r"(?:please\s+)?(?:open|launch|start)\s+(?:google\s+)?chrome\s+(?:with\s+)?(?:profile|as)\s+([\w .'-]+?)[.!]?", text, re.I)
-        or re.fullmatch(r"(?:please\s+)?(?:open|launch|start)\s+(?:my\s+)?([\w .'-]+?)\s+(?:google\s+)?chrome(?:\s+profile)?[.!]?", text, re.I)
-    )
-    if pm:
-        prof = pm.group(1).strip()
-        words = prof.lower().split()
-        if prof.lower() not in ("google", "my", "the") and not (set(words) & {"on", "in", "and", "with", "for", "from", "to"}):
-            return {"type": "open_app", "name": "chrome", "profile": prof}
-    lm = re.fullmatch(r"label\s+(.+)", text, re.I)
-    if lm:
-        return {"type": "label", "note": lm.group(1).strip()[:120]}
-    low = text.lower().rstrip(".!")
-    if low in ("scroll down", "page down"):
-        return {"type": "hotkey", "keys": ["pagedown"]}
-    if low in ("scroll up", "page up"):
-        return {"type": "hotkey", "keys": ["pageup"]}
-    if low in ("mute", "unmute", "toggle mute"):
-        return {"type": "media_key", "key": "mute"}
-    if low in ("volume up", "louder", "turn it up"):
-        return {"type": "media_key", "key": "volume_up"}
-    if low in ("volume down", "quieter", "turn it down"):
-        return {"type": "media_key", "key": "volume_down"}
-    m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start|show)\s+(?:my\s+)?([\w .-]+?)(?:\s+(?:app|folder))?[.!]?\s*", text, re.I)
-    if not m:
-        return None
-    raw = m.group(1).strip().lower()
-    if raw in KNOWN_FOLDERS:
-        folder = os.path.join(os.path.expanduser("~"), KNOWN_FOLDERS[raw])
-        return {"type": "file_ops", "op": "open_folder", "path": folder}
-    if raw == "settings":
-        return {"type": "open_url", "url": "ms-settings:"}
-    aliases = {"vs code": "code", "vscode": "code", "google chrome": "chrome", "edge": "msedge",
-               "microsoft edge": "msedge", "word": "winword", "powerpoint": "powerpnt",
-               "calculator": "calc", "file explorer": "explorer", "paint": "mspaint"}
-    app = aliases.get(raw, raw.removesuffix(".exe"))
-    if app in SAFE_APPS:
-        action = {"type": "open_app", "name": app}
-        if app == "chrome" and (env.get("CHROME_PROFILE") or "").strip():
-            action["profile"] = env["CHROME_PROFILE"].strip()
-        return action
-    if raw in SAFE_SITES:
-        action = {"type": "open_url", "url": SAFE_SITES[raw]}
-        if (env.get("CHROME_PROFILE") or "").strip():
-            action["profile"] = env["CHROME_PROFILE"].strip()
-        return action
-    if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[\w./-]*)?", raw) and ".." not in raw:
-        url = f"https://{raw}"
-        action = {"type": "open_url", "url": url}
-        if (env.get("CHROME_PROFILE") or "").strip():
-            action["profile"] = env["CHROME_PROFILE"].strip()
-        return action
-    return None
-
-def window_changed(planned_title, current_title):
-    """Pre-click target guard: detect if another window stole focus while the AI was thinking."""
-    a, b = str(planned_title or "").strip().lower(), str(current_title or "").strip().lower()
-    return bool(a and b and a != b)
-
-def mouse_moved_by_user(expected_pos, actual_pos, threshold=45):
-    """Input guard: yield control if the user moved the physical mouse between steps."""
-    if not expected_pos or not actual_pos:
-        return False
-    dx = actual_pos[0] - expected_pos[0]
-    dy = actual_pos[1] - expected_pos[1]
-    return (dx * dx + dy * dy) ** 0.5 > threshold
-
-def is_local_route(route):
-    base = (route.get("base_url") or "").lower()
-    return "localhost" in base or "127.0.0.1" in base or "[::1]" in base
-
-def provider_label(env):
-    """Short transparent indicator naming who receives screenshots/prompts."""
-    provider = (env.get("PROVIDER") or "anthropic").strip().lower()
-    model = (env.get("MODEL") or ("claude-sonnet-5-6" if provider == "anthropic" else "")).strip()
-    base = (env.get("BASE_URL") or "").lower()
-    if "localhost" in base or "127.0.0.1" in base:
-        who = "local"
-    elif "generativelanguage.googleapis.com" in base:
-        who = "google"
-    elif "openrouter.ai" in base:
-        who = "openrouter"
-    elif "nvidia.com" in base:
-        who = "nvidia"
-    elif provider == "anthropic":
-        who = "anthropic"
-    else:
-        who = "openai"
-    return f"{who}: {model}" if model else who
-
-def friendly_api_error(status_code, model, body=""):
-    if status_code == 429:
-        return f"Rate limit reached on {model}. Wait a few seconds or switch models in /settings."
-    if status_code in (401, 403):
-        return f"API key rejected by {model}. Update it in /settings."
-    if status_code == 404:
-        return f"Model '{model}' not found on this server. Check the model name in /settings."
-    if status_code in (502, 503, 504):
-        return f"'{model}' is temporarily overloaded ({status_code}). Try again shortly."
-    return f"API error ({model}, HTTP {status_code}): {str(body)[:180]}"
-
 def config_error(env):
     provider = env.get("PROVIDER") or "anthropic"
     if provider not in ("anthropic", "openai"):
@@ -577,7 +435,7 @@ def config_error(env):
     if provider == "openai" and not env.get("MODEL", "").strip():
         return "MODEL is required when PROVIDER=openai."
     for key in ("HOTKEY", "VOICE_HOTKEY"):
-        val = (env.get(key) or ("ctrl+alt+d" if key == "HOTKEY" else "")).strip()
+        val = (env.get(key) or ("ctrl+alt+space" if key == "HOTKEY" else "")).strip()
         if not val:
             continue
         try:

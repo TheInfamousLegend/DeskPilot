@@ -99,21 +99,7 @@ def render_frame(action, region, progress=0.0, alpha=1.0):
     x = (action["x"] - left) * ss
     y = (action["y"] - top) * ss
     t = action["type"]
-    if t == "label":
-        note = str(action.get("note", "")).strip()[:120]
-        if note:
-            font = _font(32)
-            tx0, ty0, tx1, ty1 = d.textbbox((0, 0), note, font=font)
-            tw, th = tx1 - tx0, ty1 - ty0
-            pad_x, pad_y = 26, 14
-            cx = (width * ss) // 2
-            bx0 = max(12, cx - (tw // 2) - pad_x)
-            by0 = max(12, (height * ss - th - pad_y * 2) // 2)
-            d.rounded_rectangle((bx0, by0, bx0 + tw + pad_x * 2, by0 + th + pad_y * 2),
-                                radius=18, fill=(*NAVY, int(238 * fade)),
-                                outline=(*ACCENT, int(245 * fade)), width=4)
-            d.text((bx0 + pad_x - tx0, by0 + pad_y - ty0), note, font=font, fill=(*WHITE, int(255 * fade)))
-    elif t == "highlight":
+    if t == "highlight":
         w, h = max(8, action.get("w", 40)) * ss, max(8, action.get("h", 40)) * ss
         d.rounded_rectangle((x, y, x + w, y + h), radius=14,
                             fill=(*ACCENT, int(36 * fade)),
@@ -175,10 +161,6 @@ class Overlay:
     def _compute_region(self, action, monitor):
         left, top, width, height = monitor
         pad = 96
-        if action["type"] == "label":
-            lw = min(width - 40, max(260, len(str(action.get("note", ""))) * 12 + 80))
-            lh = 76
-            return (left + (width - lw) // 2, top + 120, lw, lh)
         if action["type"] == "highlight":
             x0 = action["x"] - pad
             y0 = action["y"] - pad - 56
@@ -235,7 +217,7 @@ class Overlay:
         if not self.hwnd:
             return
         region = self._compute_region(action, monitor)
-        duration = hold_ms if hold_ms is not None else (5000 if action["type"] == "label" else (3800 if action["type"] == "highlight" else 650))
+        duration = hold_ms if hold_ms is not None else (3800 if action["type"] == "highlight" else 650)
         fade_ms = 320
         start = time.monotonic()
 
