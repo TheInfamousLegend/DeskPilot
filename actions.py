@@ -11,9 +11,11 @@ keyboard = Controller()
 mouse = Mouse()
 POINTER = {"click", "double_click", "right_click", "move", "drag", "scroll"}
 
-def focus_handle(hwnd):
+def focus_handle(hwnd, restore=False):
     """Attach to the foreground thread so Windows allows the switch; tap Alt as a fallback."""
-    if user32.IsIconic(hwnd):
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
+    if restore and user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)
     me = ctypes.windll.kernel32.GetCurrentThreadId()
     other = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
@@ -58,7 +60,7 @@ def focus(title):
     needle = title.lower()
     for hwnd, name in _enum_windows():
         if needle in name.lower():
-            return "ok" if focus_handle(hwnd) else "failed: could not focus window"
+            return "ok" if focus_handle(hwnd, restore=True) else "failed: could not focus window"
     return f"no window matching {title!r}"
 
 def get_clipboard(limit=4000):

@@ -177,7 +177,7 @@ class App:
         # Zero-token deterministic replay first; seamlessly self-heal with LLM on failure.
         self.running = True
         stop = self.kill.new_run()
-        actions.focus_handle(self.previous)
+        self._refocus_previous()
         def work():
             try:
                 with capture.thread_context():
@@ -269,7 +269,7 @@ class App:
         if self.paused.is_set():
             self.paused.clear()
             self.label.config(text="Resumed")
-            actions.focus_handle(self.previous)
+            self._refocus_previous()
         else:
             self.paused.set()
             self.label.config(text="Paused. Type a correction, or resume with Ctrl+Shift+P.")
@@ -295,10 +295,18 @@ class App:
     def post(self, fn):
         self.q.put(fn)
 
+    def _refocus_previous(self):
+        if self.previous and self.previous != self.bar_hwnd and not user32.IsIconic(self.previous):
+            actions.focus_handle(self.previous)
+
     def poll(self):
         while not self.q.empty():
             self.q.get()()
-        self.typing = user32.GetForegroundWindow() == self.bar_hwnd and bool(self.entry.get())
+        fg = user32.GetForegroundWindow()
+        # Keep self.previous fresh whenever the user switches windows, even if they click the bar directly.
+        if fg and fg != self.bar_hwnd and fg != self.overlay.hwnd and user32.IsWindowVisible(fg):
+            self.previous = fg
+        self.typing = fg == self.bar_hwnd and bool(self.entry.get())
         self.root.after(30, self.poll)
 
     def _move_bar(self, x, y):
@@ -328,19 +336,19 @@ class App:
         if name:
             self.command(name, arg)
             if self.running and not self.paused.is_set():
-                actions.focus_handle(self.previous)
+                self._refocus_previous()
             return
         if self.running:
             self.notes.put(task)
             self.label.config(text=f"{'Heard' if from_voice else 'Queued'}: {task}")
-            actions.focus_handle(self.previous)
+            self._refocus_previous()
             return
         self.session["asks"].append(task)
         self.running = True
         if from_voice:
             self.label.config(text=f"Heard: {task}")
         stop = self.kill.new_run()
-        actions.focus_handle(self.previous)
+        self._refocus_previous()
         def work():
             try:
                 with capture.thread_context():
