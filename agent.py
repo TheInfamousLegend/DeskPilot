@@ -133,15 +133,16 @@ def run(session, ui, stop):
     on = lambda name: os.getenv(name) == "1"
     speak = lambda msg: voice.speak(msg) if on("TTS") else None
 
-    # Instant zero-token fast path for obvious "open <safe app>" commands (works even on small/slow models).
+    # Instant zero-token fast path for obvious "open <safe app/site>" commands (works even on small/slow models).
     qa = core.quick_action(session["asks"][-1], os.environ) if session["asks"] else None
     if qa and not on("DRY_RUN") and not on("GUIDE_ME"):
-        ui.status(f"Opening {qa['name']}...")
+        target_label = qa.get("name") or qa.get("url")
+        ui.status(f"Opening {target_label}...")
         res = actions.execute(qa, stop)
         history.append(f"0. {json.dumps(qa)} -> {res}")
-        ui.log(f"0 [local] open_app: {res}")
+        ui.log(f"0 [local] {qa['type']}: {res}")
         logging.info("0 [local] %s -> %s", qa, res)
-        msg = f"Opened {qa['name']}." if res == "ok" else f"Could not open {qa['name']}: {res}"
+        msg = f"Opened {target_label}." if str(res).startswith("ok") else f"Could not open {target_label}: {res}"
         speak(msg)
         return msg
 

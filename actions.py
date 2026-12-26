@@ -136,6 +136,13 @@ def execute(a, stop):
             return f"failed: Chrome profile {a['profile']!r} not found"
         subprocess.Popen([chrome, f"--profile-directory={folder}"])
         return f"ok: opened Chrome ({folder})"
+    elif t == "open_url" and a.get("profile"):
+        chrome = _find_chrome_exe()
+        folder = resolve_chrome_profile(a["profile"]) if chrome else None
+        if chrome and folder:
+            subprocess.Popen([chrome, f"--profile-directory={folder}", a["url"]])
+            return f"ok: opened {a['url']} in Chrome ({folder})"
+        os.startfile(a["url"])
     elif t in ("open_app", "open_url"):
         os.startfile(a["url"] if t == "open_url" else a["name"])
     elif t == "type":

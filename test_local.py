@@ -129,6 +129,9 @@ assert core.quick_action("open chrome profile school") == {"type": "open_app", "
 assert core.quick_action("open my work chrome profile") == {"type": "open_app", "name": "chrome", "profile": "work"}
 assert core.quick_action("Please launch Google Chrome!") == {"type": "open_app", "name": "chrome"}
 assert core.quick_action("open vs code") == {"type": "open_app", "name": "code"}
+assert core.quick_action("open youtube") == {"type": "open_url", "url": "https://www.youtube.com"}
+assert core.quick_action("open youtube", {"CHROME_PROFILE": "Profile 2"}) == {"type": "open_url", "url": "https://www.youtube.com", "profile": "Profile 2"}
+assert core.quick_action("open github.com") == {"type": "open_url", "url": "https://github.com"}
 assert core.quick_action("open powershell") is None  # never bypass approval for shells
 assert core.quick_action("open chrome and search cats") is None  # multi-step goes to LLM
 

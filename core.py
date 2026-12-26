@@ -16,6 +16,18 @@ NEEDS = {
     "mcp_list": "", "mcp_call": "server tool", "undo_last": "",
 }
 SAFE_APPS = {"notepad", "calc", "explorer", "mspaint", "chrome", "msedge", "firefox", "winword", "excel", "powerpnt", "code", "spotify"}
+SAFE_SITES = {
+    "youtube": "https://www.youtube.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com",
+    "reddit": "https://www.reddit.com",
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "twitch": "https://www.twitch.tv",
+    "netflix": "https://www.netflix.com",
+    "discord": "https://discord.com/app",
+}
 SHELL_APPS = {"powershell", "pwsh", "cmd", "bash", "wsl", "wt", "terminal", "python", "python3", "py", "regedit", "mmc", "mshta", "wscript", "cscript"}
 MODES = {"turbo": "TURBO", "guide": "GUIDE_ME", "dry": "DRY_RUN", "tts": "TTS", "watch": "TRIGGERS"}
 SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", *MODES}
@@ -449,6 +461,17 @@ def quick_action(task, env=None):
     if app in SAFE_APPS:
         action = {"type": "open_app", "name": app}
         if app == "chrome" and (env.get("CHROME_PROFILE") or "").strip():
+            action["profile"] = env["CHROME_PROFILE"].strip()
+        return action
+    if raw in SAFE_SITES:
+        action = {"type": "open_url", "url": SAFE_SITES[raw]}
+        if (env.get("CHROME_PROFILE") or "").strip():
+            action["profile"] = env["CHROME_PROFILE"].strip()
+        return action
+    if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[\w./-]*)?", raw) and ".." not in raw:
+        url = f"https://{raw}"
+        action = {"type": "open_url", "url": url}
+        if (env.get("CHROME_PROFILE") or "").strip():
             action["profile"] = env["CHROME_PROFILE"].strip()
         return action
     return None
