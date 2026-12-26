@@ -448,8 +448,11 @@ def quick_action(task, env=None):
         re.fullmatch(r"(?:please\s+)?(?:open|launch|start)\s+(?:google\s+)?chrome\s+(?:with\s+)?(?:profile|as)\s+([\w .'-]+?)[.!]?", text, re.I)
         or re.fullmatch(r"(?:please\s+)?(?:open|launch|start)\s+(?:my\s+)?([\w .'-]+?)\s+(?:google\s+)?chrome(?:\s+profile)?[.!]?", text, re.I)
     )
-    if pm and pm.group(1).strip().lower() not in ("google", "my", "the"):
-        return {"type": "open_app", "name": "chrome", "profile": pm.group(1).strip()}
+    if pm:
+        prof = pm.group(1).strip()
+        words = prof.lower().split()
+        if prof.lower() not in ("google", "my", "the") and not (set(words) & {"on", "in", "and", "with", "for", "from", "to"}):
+            return {"type": "open_app", "name": "chrome", "profile": prof}
     m = re.fullmatch(r"\s*(?:please\s+)?(?:open|launch|start)\s+([\w .-]+?)(?:\s+app)?[.!]?\s*", text, re.I)
     if not m:
         return None
