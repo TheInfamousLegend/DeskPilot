@@ -162,10 +162,18 @@ def parse_redact_regions(spec, monitor):
                 boxes.append((max(0, x), max(0, y), min(width, w), min(height, h)))
     return boxes
 
-def to_screen(a, scale, monitor):
-    """Screenshot pixels -> virtual-screen pixels on monitor (left, top, width, height)."""
+def to_screen(a, scale, monitor, coord_max=None):
+    """Map screenshot pixels (or normalized 0..coord_max coordinates) to virtual-screen pixels."""
     a = dict(a)
     left, top, width, height = monitor
+    if coord_max:
+        for key, offset, size in (("x", left, width), ("y", top, height), ("x2", left, width), ("y2", top, height)):
+            if a.get(key) is not None:
+                a[key] = offset + max(5, min(size - 6, round((float(a[key]) / coord_max) * size)))
+        for key, size in (("w", width), ("h", height)):
+            if a.get(key) is not None:
+                a[key] = max(1, round((float(a[key]) / coord_max) * size))
+        return a
     for key, offset, size in (("x", left, width), ("y", top, height), ("x2", left, width), ("y2", top, height)):
         if a.get(key) is not None:
             a[key] = offset + max(5, min(size - 6, round(a[key] / scale)))  # stay out of kill corners
@@ -174,9 +182,15 @@ def to_screen(a, scale, monitor):
             a[key] = max(1, round(a[key] / scale))
     return a
 
-def clip_region(a, monitor, scale, min_size=32):
-    """Zoom action in screenshot pixels -> clamped (left, top, width, height) in virtual-screen pixels."""
+def clip_region(a, monitor, scale, min_size=32, coord_max=None):
+    """Zoom action in screenshot pixels (or normalized 0..coord_max) -> clamped (left, top, width, height)."""
     left, top, width, height = monitor
+    if coord_max:
+        x = max(0, min(width - min_size, round((float(a["x"]) / coord_max) * width)))
+        y = max(0, min(height - min_size, round((float(a["y"]) / coord_max) * height)))
+        w = max(min_size, min(width - x, round((float(a["w"]) / coord_max) * width)))
+        h = max(min_size, min(height - y, round((float(a["h"]) / coord_max) * height)))
+        return (left + x, top + y, w, h)
     x = max(0, min(width - min_size, round(a["x"] / scale)))
     y = max(0, min(height - min_size, round(a["y"] / scale)))
     w = max(min_size, min(width - x, round(a["w"] / scale)))

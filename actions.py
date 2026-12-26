@@ -138,11 +138,27 @@ def find_start_menu_app(wanted):
             break
     return exact or partial
 
+def _glide_to(tx, ty, stop, steps=8, step_s=0.015):
+    """Move the cursor smoothly to (tx, ty) via SetCursorPos so hover states trigger and motion is visible."""
+    sx, sy = mouse.position
+    for i in range(1, steps + 1):
+        if stop.is_set():
+            return False
+        t = i / steps
+        eased = 1 - (1 - t) ** 3  # cubic ease-out
+        nx = round(sx + (tx - sx) * eased)
+        ny = round(sy + (ty - sy) * eased)
+        user32.SetCursorPos(nx, ny)
+        stop.wait(step_s)
+    user32.SetCursorPos(int(tx), int(ty))
+    return True
+
 def execute(a, stop):
     t = a["type"]
     if t in POINTER:
-        mouse.position = (a["x"], a["y"])  # pynput handles negative multi-monitor coordinates
-        time.sleep(0.05)
+        if not _glide_to(a["x"], a["y"], stop):
+            return "stopped"
+        stop.wait(0.05)
     if t == "click": mouse.click(Button.left)
     elif t == "double_click": mouse.click(Button.left, 2)
     elif t == "right_click": mouse.click(Button.right)

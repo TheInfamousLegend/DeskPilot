@@ -2,15 +2,30 @@ import json, logging, os, time
 import requests
 import actions, browser_cdp, capture, core, mcp_client, privacy, tools, voice
 
-def _capabilities():
+def _coord_max(route):
+    """Gemini vision models natively output normalized 0..1000 coordinates."""
+    mode = (os.getenv("COORD_MODE") or "").strip().lower()
+    if mode in ("1000", "norm", "normalized"):
+        return 1000
+    if mode in ("pixel", "pixels"):
+        return None
+    return 1000 if "gemini" in (route.get("model") or "").lower() else None
+
+def _capabilities(coord_max=None):
     """Advertise only tools that are actually installed/configured on this PC."""
     has_pw = browser_cdp.sync_playwright is not None
     has_mcp = bool(mcp_client.load_config())
     allowed = [k for k in core.NEEDS if (has_pw or k not in ("browser_open", "browser_click", "browser_fill"))
                and (has_mcp or k not in ("mcp_list", "mcp_call"))]
+    coord_note = (
+        "Coordinates are normalized 0-1000 (x=0..1000 left-to-right, y=0..1000 top-to-bottom; 500,500 is screen center)."
+        if coord_max else
+        "Coordinates are screenshot pixels (x,y inside the given Screenshot WxH)."
+    )
     lines = [
         'You control a Windows PC. Reply with ONLY JSON: {"say":"short status","actions":[{"type":"..."}]}',
         'Example: {"say":"Opening Spotify","actions":[{"type":"open_app","name":"spotify"}]}',
+        coord_note,
         "Prefer direct/background tools over clicking pixels when possible!",
         "Action types and fields:",
         "- Background UIA (no mouse move): uia_invoke: name,automation_id(opt) | uia_set_value: name,text,automation_id(opt)",
@@ -45,7 +60,7 @@ _NO_EFFORT_CACHE = set()
 _NO_STRUCTURED = set()
 
 def ask(prompt, image, route, on_note=None):
-    system_text, schema = _capabilities()
+    system_text, schema = _capabilities(_coord_max(route))
     provider, model, key = route["provider"], route["model"], route["api_key"]
     anthropic = provider == "anthropic"
     mkey = f"{provider}:{model}"
@@ -183,6 +198,7 @@ def run(session, ui, stop):
             speak("Blocked window.")
             return f"Blocked window: {title}. Switch away, then send a follow-up."
         route = core.choose_model(os.environ, step, changes, bad, steered)
+        cmax = _coord_max(route)
         ui.status(f"Step {step} [{route['tier']}]: looking")
         ui.clear()
         time.sleep(0.05)
@@ -250,7 +266,7 @@ def run(session, ui, stop):
                 if core.blocked(title, os.environ):
                     break
                 if kind == "zoom":
-                    zoom_region = core.clip_region(raw, view_monitor, scale)
+                    zoom_region = core.clip_region(raw, view_monitor, scale, coord_max=cmax)
                     result = f"zooming into {zoom_region[2]}x{zoom_region[3]} region next turn"
                     history.append(f"{step}. {json.dumps(raw)} -> {result}")
                     ui.log(f"{step} [{route['tier']}] zoom: {result}")
@@ -304,11 +320,12 @@ def run(session, ui, stop):
                 record_raw = raw
                 if kind == "click_mark":
                     idx = int(raw["mark"]) - 1
+                    # resolve_mark always returns screenshot pixels (from UIA), never normalized 0..1000.
                     a = core.to_screen(core.resolve_mark(raw, els), scale, view_monitor)
                     if 0 <= idx < len(selectors) and (selectors[idx]["name"] or selectors[idx]["automation_id"]):
                         record_raw = {"type": "uia_invoke", "name": selectors[idx]["name"], "automation_id": selectors[idx]["automation_id"]}
                 else:
-                    a = core.to_screen(raw, scale, view_monitor)
+                    a = core.to_screen(raw, scale, view_monitor, coord_max=cmax)
                 element = capture.element_at(a["x"], a["y"]) if a.get("x") is not None else capture.focused_name()
                 reason = core.risk(a, title, element)
                 if reason and i:

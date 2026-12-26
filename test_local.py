@@ -4,6 +4,8 @@ import core
 
 # --- v2/v3 regression checks ---
 assert core.to_screen({"type": "click", "x": 640, "y": 360}, 0.5, (0, 0, 2560, 1440))["x"] == 1280
+assert core.to_screen({"type": "click", "x": 500, "y": 500}, 0.6667, (0, 0, 1920, 1080), coord_max=1000) == {"type": "click", "x": 960, "y": 540}
+assert core.to_screen({"type": "click", "x": 500, "y": 500}, 1.0, (-1920, 0, 1920, 1080), coord_max=1000) == {"type": "click", "x": -960, "y": 540}
 assert core.to_screen({"type": "click", "x": 0, "y": 9999}, 1, (0, 0, 1920, 1080)) == {"type": "click", "x": 5, "y": 1074}
 assert core.normalize(["Control", "Super", "Return", "Escape"]) == ["ctrl", "win", "enter", "esc"]
 assert core.parse_hotkey("alt+space") == (1, 0x20)
