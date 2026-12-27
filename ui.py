@@ -160,7 +160,9 @@ class App:
         self.label.config(text=f"Saved playbook '{name}' ({len(data['steps'])} steps, typed text redacted).")
 
     def _run_agent(self, stop):
-        if os.getenv("LIVE_MODE") == "1" and "generativelanguage.googleapis.com" in (os.getenv("BASE_URL") or "").lower():
+        base = (os.getenv("BASE_URL") or "").lower()
+        model = (os.getenv("MODEL") or "").lower()
+        if "generativelanguage.googleapis.com" in base and (os.getenv("LIVE_MODE") == "1" or "live" in model):
             return gemini_live.run(self.session, self, stop)
         return agent.run(self.session, self, stop)
 
@@ -358,7 +360,7 @@ class App:
         def work():
             try:
                 with capture.thread_context():
-                    result = agent.run(self.session, self, stop)
+                    result = self._run_agent(stop)
             except Exception as e:
                 result = f"Error: {e}"
             self.post(lambda: self.finish(result))
