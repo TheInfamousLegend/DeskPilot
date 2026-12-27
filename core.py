@@ -140,10 +140,13 @@ def read_risk(path, env=None):
         return "Reading outside your usual folders"
     return None
 
+FILE_EXTS = tuple("." + e for e in "txt pdf doc docx xls xlsx ppt pptx csv json md html htm css js py png jpg jpeg gif mp3 mp4 zip exe bat log".split())
+
 def typed_hosts(texts):
-    """Web hosts the user typed themselves."""
-    found = re.findall(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", " ".join(texts).lower())
-    return {h.removeprefix("www.") for h in found}
+    """Web hosts the user typed themselves. Saved-playbook prompts and filenames don't count."""
+    typed = " ".join(t for t in texts if not t.startswith("Run saved playbook"))
+    found = re.findall(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", typed.lower())
+    return {h.removeprefix("www.") for h in found if not h.endswith(FILE_EXTS)}
 
 def redact_boxes(spec, full, view, scale):
     """REDACT_REGIONS boxes in the pixels of the image being sent, including zoomed crops."""
@@ -558,7 +561,7 @@ def quick_action(task, env=None):
         if (env.get("CHROME_PROFILE") or "").strip():
             action["profile"] = env["CHROME_PROFILE"].strip()
         return action
-    if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[\w./-]*)?", raw) and ".." not in raw:
+    if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[\w./-]*)?", raw) and ".." not in raw and not raw.endswith(FILE_EXTS):
         url = f"https://{raw}"
         action = {"type": "open_url", "url": url}
         if (env.get("CHROME_PROFILE") or "").strip():

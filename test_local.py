@@ -109,6 +109,9 @@ assert core.redact_boxes("10,20,30,40", (0, 0, 1000, 800), (10, 20, 100, 100), 2
 assert "rm -rf" in core.approval_detail({"type": "type", "text": "rm -rf /"})
 assert len(core.compact_history(["x" * 9000] * 10)[0]) < 600
 
+assert core.quick_action("open notes.txt") is None
+assert core.typed_hosts(["read notes.txt", "Run saved playbook 'x' https://evil.example"]) == set()
+
 # file_ops validation & path containment
 assert core.parse('{"actions":[{"type":"file_ops","op":"list","path":"C:/temp"}]}')[1][0]["op"] == "list"
 assert core.risk({"type": "file_ops", "op": "list", "path": docs}, "", "") is None

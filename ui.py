@@ -281,6 +281,7 @@ class App:
         if use_ai_only:
             self.submit_text(core.playbook_prompt(data))
             return
+        self.session["event"] = ""
         self.running = True
         self.paint()
         stop = self.kill.new_run()
@@ -452,7 +453,7 @@ class App:
             return
         self.session["asks"].append(task)
         pending, event = self.pending_event
-        self.session["event"] = event if task == pending else ""
+        self.session["event"] = event if pending and pending in task else ""  # survives small edits
         self.pending_event = ("", "")
         self.running = True
         self.paint()
