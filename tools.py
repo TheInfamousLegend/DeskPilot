@@ -109,13 +109,16 @@ def undo_last(undo_stack):
     return f"Cannot undo: {kind}"
 
 def shell_read(command):
-    """Run a strictly allowlisted read-only command via PowerShell."""
-    cmd = core.validate_shell_read(command)
+    """Run one of the fixed read-only commands. No shell is involved."""
+    argv = core.validate_shell_read(command)
+    if not argv:
+        return time.strftime("%Y-%m-%d %H:%M:%S")
+    exe = shutil.which(argv[0])
+    if not exe:
+        return f"failed: {argv[0]} is not installed"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    r = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
-        capture_output=True, text=True, timeout=15, creationflags=flags,
-    )
+    r = subprocess.run([exe, *argv[1:]], capture_output=True, text=True, errors="replace",
+                       timeout=15, creationflags=flags)
     out = (r.stdout or "") + (f"\n[stderr]\n{r.stderr}" if r.stderr else "")
     out = core.redact_secrets(out.strip())
     if len(out) > 6000:

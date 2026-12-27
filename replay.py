@@ -41,11 +41,16 @@ def run(playbook, session, ui, stop):
             ui.log(f"replay {idx}. {kind}: dry run")
             done.append(f"{kind} (dry run)")
             continue
-        reason = core.risk(raw, title, raw.get("target") or raw.get("name") or "")
+        reason = core.risk(raw, title, raw.get("target") or raw.get("name") or "",
+                           trusted=core.typed_hosts(session.get("asks") or []))
         if reason:
             akey = core.approval_key(raw, title, raw.get("name", ""))
             if not akey or akey not in allow:
-                detail = tools.preview(raw) if kind == "file_ops" else json.dumps(raw, ensure_ascii=False)
+                detail = core.approval_detail(raw)
+                if kind == "file_ops":
+                    detail = tools.preview(raw)
+                    if raw["op"] == "write":
+                        detail += "\n" + core.approval_detail({"text": raw["text"]})
                 choice = ui.confirm(f"[Replay] {reason}. Allow?\n{detail}", stop, session_ok=bool(akey))
                 if stop.is_set():
                     return "stopped", done, "Stopped"

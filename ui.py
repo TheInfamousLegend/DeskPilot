@@ -42,6 +42,7 @@ class App:
         self.q, self.running, self.previous, self.answer = queue.Queue(), False, 0, None
         self.paused, self.notes, self.typing, self.lines = threading.Event(), queue.Queue(), False, []
         self.session = self._new_session()
+        self.pending_event = ("", "")
         self.recorder = voice.Recorder()
         self.drawer_open = False
 
@@ -219,7 +220,9 @@ class App:
     def handle_trigger(self, trig, detail):
         if self.running:
             return
-        cmd_text = f"/run {trig['playbook']}" if trig["playbook"] else f"{trig['prompt']}\n(Trigger event: {detail})"
+        cmd_text = (f"/run {trig['playbook']}" if trig["playbook"] else trig["prompt"]).strip()
+        # The filename or window title is untrusted, so it never becomes part of the instructions.
+        self.pending_event = (cmd_text, "" if trig["playbook"] else detail)
         if not trig["require_confirm"]:
             self.submit_text(cmd_text)
             return
@@ -448,6 +451,9 @@ class App:
             self._refocus_previous()
             return
         self.session["asks"].append(task)
+        pending, event = self.pending_event
+        self.session["event"] = event if task == pending else ""
+        self.pending_event = ("", "")
         self.running = True
         self.paint()
         if from_voice:

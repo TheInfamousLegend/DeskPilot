@@ -1,5 +1,5 @@
 """Pure logic with no Windows imports, so test_local.py can check it offline."""
-import json, os, re
+import json, math, os, re
 from urllib.parse import urlsplit
 
 ALIASES = {"control": "ctrl", "super": "win", "meta": "win", "command": "win", "cmd": "win",
@@ -31,7 +31,6 @@ SAFE_SITES = {
 }
 MEDIA_KEYS = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}
 KNOWN_FOLDERS = {"downloads": "Downloads", "desktop": "Desktop", "documents": "Documents", "pictures": "Pictures", "music": "Music", "videos": "Videos"}
-FILE_OPS = {"list", "read", "mkdir", "move", "rename", "write", "delete", "open_folder"}
 SHELL_APPS = {"powershell", "pwsh", "cmd", "bash", "wsl", "wt", "terminal", "python", "python3", "py", "regedit", "mmc", "mshta", "wscript", "cscript"}
 MODES = {"turbo": "TURBO", "guide": "GUIDE_ME", "dry": "DRY_RUN", "tts": "TTS", "watch": "TRIGGERS", "live": "LIVE_MODE"}
 SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", "clear", *MODES}
@@ -46,13 +45,16 @@ SENSITIVE = re.compile(r"password|passcode|card number|\bcvv\b|\bcvc\b|\bpin\b|\
 SECRET_VALUES = re.compile(r"(sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{16,})")
 TERMINALS = ("powershell", "command prompt", "cmd.exe", "terminal", "bash")
 SYSTEM_DIRS = ("c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata", "/etc", "/bin", "/sbin", "/usr", "/system")
-SAFE_SHELL_PREFIXES = (
-    "get-childitem", "get-item", "get-content", "get-process", "get-date", "get-location",
-    "dir", "ls", "whoami", "hostname", "where", "where.exe",
-    "git status", "git log", "git diff", "git branch",
-    "python --version", "py --version", "node --version", "npm --version",
-)
-SHELL_META = re.compile(r"[;&|`$<>]|[\r\n]")
+# Exact commands only, run without a shell. Nothing the model writes is ever interpreted.
+SHELL_COMMANDS = {
+    "whoami": ["whoami"], "hostname": ["hostname"], "tasklist": ["tasklist"], "date": [],
+    "git status": ["git", "status"], "git log": ["git", "log", "--oneline", "-20"],
+    "git diff": ["git", "diff", "--no-ext-diff", "--no-textconv"], "git branch": ["git", "branch", "--list"],
+    "python --version": ["python", "--version"], "py --version": ["py", "--version"],
+    "node --version": ["node", "--version"], "npm --version": ["npm", "--version"],
+}
+# Files that usually hold secrets: reading or listing them always asks.
+SECRET_PATHS = re.compile(r"(^|/)(\.env[^/]*|\.ssh|\.aws|\.azure|\.gnupg|\.git-credentials|\.netrc|appdata|mcp_servers\.json|id_(rsa|ed25519|ecdsa)[^/]*|credentials[^/]*|[^/]*\.(pem|key|pfx|kdbx))(/|$)")
 PRICING = {  # USD per 1M tokens: (input, output, cache_read, cache_write)
     "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.50),
 }
@@ -114,29 +116,66 @@ def parse(reply):
     return str(data.get("say", "")), actions[:4]
 
 def validate_shell_read(cmd):
-    """Allow only single read-only commands without chaining, piping, or redirection."""
-    s = cmd.strip()
-    if not s or len(s) > 240:
-        raise ValueError("shell_read command must be 1-240 chars")
-    if SHELL_META.search(s):
-        raise ValueError("shell_read forbids pipes, chaining, redirection, and subexpressions")
-    low = s.lower()
-    if not any(low == p or low.startswith(p + " ") for p in SAFE_SHELL_PREFIXES):
-        raise ValueError(f"shell_read command not allowlisted: {s.split()[0]}")
-    return s
+    """Return the fixed argument list for an allowed command ([] means the date)."""
+    s = " ".join(str(cmd).split()).lower()
+    if s not in SHELL_COMMANDS or re.search(r"[\r\n]", str(cmd)):
+        raise ValueError("shell_read only runs: " + ", ".join(SHELL_COMMANDS))
+    return list(SHELL_COMMANDS[s])
+
+def _inside(path, root):
+    path, root = path.lower(), root.lower().rstrip(os.sep)
+    return path == root or path.startswith(root + os.sep)
+
+def _real(path):
+    return os.path.realpath(os.path.expanduser(path))
+
+def read_risk(path, env=None):
+    """Why reading `path` needs approval, or None."""
+    env = os.environ if env is None else env
+    real = _real(str(path))
+    if SECRET_PATHS.search(real.lower().replace("\\", "/")):
+        return "Reading a file that may hold secrets"
+    roots = file_roots(env) or [os.path.join("~", d) for d in ("Desktop", "Documents", "Downloads")]
+    if not any(_inside(real, _real(r)) for r in roots):
+        return "Reading outside your usual folders"
+    return None
+
+def typed_hosts(texts):
+    """Web hosts the user typed themselves."""
+    found = re.findall(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", " ".join(texts).lower())
+    return {h.removeprefix("www.") for h in found}
+
+def redact_boxes(spec, full, view, scale):
+    """REDACT_REGIONS boxes in the pixels of the image being sent, including zoomed crops."""
+    dx, dy = view[0] - full[0], view[1] - full[1]
+    return [(math.floor((x - dx) * scale), math.floor((y - dy) * scale), math.ceil(w * scale) + 1, math.ceil(h * scale) + 1)
+            for x, y, w, h in parse_redact_regions(spec, full)]
+
+def approval_detail(a, limit=1500):
+    """What the user is approving, with real content. Only known key formats are masked."""
+    text = redact_secrets(json.dumps(a, ensure_ascii=False))
+    if len(text) <= limit:
+        return text
+    return f"{text[:1000]}\n... {len(text) - 1400} characters NOT shown ...\n{text[-400:]}"
+
+def compact_history(history, keep=4, limit=500):
+    """Last 20 entries; older long results are shortened to save tokens."""
+    recent = history[-20:]
+    old = [h if len(h) <= limit else h[:limit] + " ...(shortened)" for h in recent[:-keep]]
+    return old + recent[-keep:]
 
 def validate_file_path(raw_path, roots=()):
     """Reject empty, system-directory, and out-of-root paths."""
     if not raw_path or "\x00" in raw_path:
         raise ValueError("invalid path")
     expanded = os.path.normpath(os.path.abspath(os.path.expanduser(raw_path)))
-    low = expanded.lower()
+    low = _real(expanded).lower()
     for sys_dir in SYSTEM_DIRS:
         if low == sys_dir or low.startswith(sys_dir + os.sep) or low.startswith(sys_dir + "/"):
             raise ValueError(f"system directory blocked: {expanded}")
     if roots:
         norm_roots = [os.path.normpath(os.path.abspath(os.path.expanduser(r))).lower() for r in roots if r.strip()]
-        if norm_roots and not any(low == r or low.startswith(r + os.sep) for r in norm_roots):
+        if norm_roots and not any(_inside(_real(expanded), _real(r)) for r in norm_roots):
             raise ValueError(f"path outside FILE_ROOTS: {expanded}")
     return expanded
 
@@ -256,7 +295,7 @@ def command(text):
 def is_sensitive(title, texts=()):
     return bool(SENSITIVE.search(" ".join([title, *texts])))
 
-def risk(a, window, element):
+def risk(a, window, element, trusted=()):
     t = a["type"]
     if a.get("risky"):
         return "The model marked this as risky"
@@ -264,11 +303,17 @@ def risk(a, window, element):
         return "This app isn't on the safe list"
     if t in ("open_url", "browser_open"):
         u = urlsplit(a["url"])
-        if u.scheme != "https" or "@" in u.netloc or len(u.query + u.fragment) > 80 or RISKY.search(a["url"]):
+        if u.scheme != "https" or "@" in u.netloc or len(u.path + u.query + u.fragment) > 80 or RISKY.search(a["url"]):
             return "This link needs a check"
+        host = (u.hostname or "").removeprefix("www.")
+        known = {(urlsplit(s).hostname or "").removeprefix("www.") for s in SAFE_SITES.values()}
+        if host not in known | set(trusted):
+            return f"New website: {host}"
     if t == "file_ops":
-        if a["op"] in ("list", "read", "open_folder"):
+        if a["op"] == "open_folder":
             return None
+        if a["op"] in ("list", "read"):
+            return read_risk(a["path"])
         return f"File operation ({a['op']}) modifies disk"
     if t == "mcp_call":
         return f"MCP tool call: {a['server']}.{a['tool']}"

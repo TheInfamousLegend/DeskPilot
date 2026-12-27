@@ -29,7 +29,7 @@ class _StdioServer:
         env = {**os.environ, **(self.spec.get("env") or {})}
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self.proc = subprocess.Popen(
-            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,  # an unread pipe can fill and freeze the server
             text=True, encoding="utf-8", env=env, creationflags=flags,
         )
         self._rpc("initialize", {
@@ -50,10 +50,10 @@ class _StdioServer:
         line = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}) + "\n"
         self.proc.stdin.write(line)
         self.proc.stdin.flush()
-        result_box = []
+        result_box, stdout = [], self.proc.stdout
         def reader():
             while True:
-                raw = self.proc.stdout.readline()
+                raw = stdout.readline()
                 if not raw:
                     break
                 try:
@@ -67,6 +67,7 @@ class _StdioServer:
         t.start()
         t.join(timeout)
         if not result_box:
+            self.close()  # drop the stuck server so the next call starts clean
             raise TimeoutError(f"MCP server '{self.name}' timed out on {method}")
         msg = result_box[0]
         if "error" in msg:
@@ -96,6 +97,13 @@ class _StdioServer:
                 self.proc.kill()
         self.proc = None
 
+def describe_tool(tool):
+    schema = tool.get("inputSchema") or {}
+    required = set(schema.get("required") or [])
+    args = ", ".join(f"{k}{'*' if k in required else ''}:{v.get('type', 'any') if isinstance(v, dict) else 'any'}"
+                     for k, v in (schema.get("properties") or {}).items())
+    return f"{tool.get('name', '?')}({args})"
+
 class Manager:
     def __init__(self):
         self._servers = {}
@@ -116,11 +124,11 @@ class Manager:
         for name in specs:
             try:
                 tools = self._get(name).list_tools()
-                names = ", ".join(t.get("name", "?") for t in tools[:25])
+                names = "; ".join(describe_tool(t) for t in tools[:25])
                 lines.append(f"{name}: {names or '(no tools)'}")
             except Exception as e:
                 lines.append(f"{name}: failed ({e})")
-        return "\n".join(lines)
+        return ("(* = required argument)\n" + "\n".join(lines))[:4000]
 
     def is_readonly(self, server, tool):
         specs = load_config()

@@ -47,7 +47,8 @@ assert core.resolve_mark(mark, [("ButtonControl", "Delete", 10, 20, 40, 10)])["x
 assert core.risk(core.resolve_mark(mark, [("ButtonControl", "Delete", 0, 0, 4, 4)]), "", "")
 assert core.risk({"type": "open_app", "name": "notepad"}, "", "") is None
 assert core.risk({"type": "open_app", "name": "powershell"}, "", "")
-assert core.risk({"type": "open_url", "url": "https://example.com"}, "", "") is None
+assert core.risk({"type": "open_url", "url": "https://example.com"}, "", "", trusted={"example.com"}) is None
+assert core.risk({"type": "open_url", "url": "https://example.com"}, "", "")
 for url in ("http://example.com", "https://a@evil.com", "https://x.com/?d=" + "a" * 99):
     assert core.risk({"type": "open_url", "url": url}, "", ""), url
 for bad in ({"type": "open_url", "url": "file:///c:/x"}, {"type": "open_app", "name": "c:\\x.bat"}):
@@ -87,20 +88,31 @@ assert core.risk({"type": "uia_set_value", "name": "Search", "text": "cats"}, "A
 assert core.parse('{"actions":[{"type":"browser_fill","selector":"#q","text":"hello"}]}')[1][0]["type"] == "browser_fill"
 assert core.approval_key({"type": "browser_open", "url": "https://example.com"}, "Chrome", "") == "open_url:example.com"
 
-# shell_read strict allowlist & metacharacter block
-assert core.validate_shell_read("git status") == "git status"
-assert core.validate_shell_read("Get-ChildItem C:\\temp") == "Get-ChildItem C:\\temp"
-for bad_cmd in ("git status; rm -rf /", "dir | findstr x", "whoami && calc", "powershell -c evil", "echo hi > out.txt", "ls $(whoami)"):
+# shell_read: exact commands only
+assert core.validate_shell_read("git status") == ["git", "status"]
+for bad_cmd in ("git status; rm -rf /", "dir (Remove-Item x)", "get-date @(Remove-Item x)", "git branch -D main",
+                "git diff --output=x", "git status\nwhoami", "get-content C:/x", "powershell -c evil"):
     try:
         core.validate_shell_read(bad_cmd)
         raise AssertionError(f"should reject: {bad_cmd}")
     except ValueError:
         pass
 
+# reads, links, redaction, approval text, history
+docs = os.path.join(os.path.expanduser("~"), "Documents")
+assert core.read_risk(os.path.join(docs, "a.txt"), {}) is None
+assert core.read_risk(os.path.join(docs, ".env"), {})
+assert core.read_risk(os.path.join(os.path.expanduser("~"), "elsewhere.txt"), {})
+assert core.typed_hosts(["open www.Example.com please"]) == {"example.com"}
+assert core.risk({"type": "open_url", "url": "https://example.com/" + "a" * 100}, "", "", trusted={"example.com"})
+assert core.redact_boxes("10,20,30,40", (0, 0, 1000, 800), (10, 20, 100, 100), 2)[0][:2] == (0, 0)
+assert "rm -rf" in core.approval_detail({"type": "type", "text": "rm -rf /"})
+assert len(core.compact_history(["x" * 9000] * 10)[0]) < 600
+
 # file_ops validation & path containment
 assert core.parse('{"actions":[{"type":"file_ops","op":"list","path":"C:/temp"}]}')[1][0]["op"] == "list"
-assert core.risk({"type": "file_ops", "op": "list", "path": "C:/temp"}, "", "") is None
-assert core.risk({"type": "file_ops", "op": "read", "path": "C:/temp/a.txt"}, "", "") is None
+assert core.risk({"type": "file_ops", "op": "list", "path": docs}, "", "") is None
+assert core.risk({"type": "file_ops", "op": "read", "path": os.path.join(docs, "a.txt")}, "", "") is None
 assert core.risk({"type": "file_ops", "op": "delete", "path": "C:/temp/a.txt"}, "", "")
 try:
     core.validate_file_path(r"C:\Windows\System32\cmd.exe")
