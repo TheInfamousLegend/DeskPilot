@@ -3,999 +3,152 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DeskPilot setup and implementation guide</title>
-  <meta name="description" content="Step-by-step guide to installing, using, and extending DeskPilot, a local-first Windows desktop agent.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
-  <style>
-/* Hallmark · shape: Bento Grid · genre: atmospheric · theme: Lumen (deal 1/3, seed deskpilot-setup-implementation-guide-f251·b29c87ed·2026-12-26·r0) · job: try · draw: 6b28d0
- * hero: Counter · nav: floating pill · footer: colophon block · imagery: product diagram and bar preview · signature: brass hybrid execution path and single rose verb
- * axes: dark/roman-serif/warm · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H5 E4 S5 R5 V4 · weakest: E, ensure zero literal tokens and crisp mobile table stacking before sloplint */
-/* Hallmark · waive 38iii · one rose verb 'runs' inside the hero headline with hairline draw underline · Lumen declares this single verb as its theme signature */
-/* Hallmark · waive 47c · one blueprint grid inside the hero/diagram well only, never behind running prose · Lumen uses a 48px blueprint grid as its console diagram ground */
-
-:root {
-  color-scheme: dark;
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
-  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem); --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
-  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
-  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
-  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(12.5% 0.027 290); --color-paper-2: oklch(16% 0.03 290); --color-paper-3: oklch(20% 0.032 290);
-  --color-ink: oklch(96% 0.01 300); --color-ink-2: oklch(85% 0.017 298); --color-muted: oklch(69% 0.026 295);
-  --color-rule: oklch(27% 0.034 290); --color-rule-2: oklch(36% 0.04 292); --rule-blueprint: oklch(96% 0.01 300 / 0.05);
-  --color-accent: oklch(80% 0.15 62); --color-accent-2: oklch(72% 0.15 12); --color-accent-ink: oklch(14% 0.028 290);
-  --color-live: oklch(80% 0.13 155); --color-focus: oklch(80% 0.15 62);
-  --font-display: "Instrument Serif", ui-serif, Georgia, serif; --font-body: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-outlier: "Geist Mono", ui-monospace, monospace;
-  --radius-card: 10px; --radius-pill: 999px; --rule-hair: 1px;
-  --shadow-card: 0 28px 64px -30px oklch(4% 0.02 290 / 0.8);
-  --tracking-display: -0.015em; --display-weight: 400;
-}
-
-*, *::before, *::after { box-sizing: border-box; }
-html, body { overflow-x: clip; }
-html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-padding-top: var(--space-3xl); }
-body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); }
-::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }
-:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
-h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight, 700); font-synthesis: none; letter-spacing: var(--tracking-display); line-height: 1.05; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
-h1 { max-width: 20ch; font-size: var(--text-display); } h2 { max-width: 30ch; font-size: var(--text-section); } h3 { max-width: 40ch; font-size: var(--text-title); line-height: 1.2; }
-.lead { font-size: var(--text-lead); line-height: 1.45; max-width: 52ch; }
-p { margin: 0; text-wrap: pretty; }
-p:not([class]) { max-width: 65ch; }
-img, video { max-width: 100%; height: auto; display: block; }
-svg { display: block; }
-[hidden] { display: none !important; }
-button, input, select, textarea { font: inherit; }
-.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); box-sizing: border-box; }
-.num, .figure, td.num { font-variant-numeric: tabular-nums; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-[data-slot] { position: relative; overflow: hidden; background: linear-gradient(160deg, var(--color-paper-2, var(--color-paper)), var(--color-paper-3, var(--color-paper))); }
-[data-slot] > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
-[data-slot]:has(> img) > :not(img):not([data-keep]) { display: none !important; }
-@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
-@media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; --gap-columns: 16px; } }
-@media (prefers-reduced-motion: reduce) { *:not(.keep-motion), *:not(.keep-motion)::before, *:not(.keep-motion)::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
-/* photographs: duotone paper ink-2 */
-[data-slot]:has(> img) { isolation: isolate; background: var(--color-ink-2); outline: 1px solid color-mix(in oklab, var(--color-ink) 8%, transparent); outline-offset: -1px; }
-[data-slot] > img { z-index: 0; filter: grayscale(1) contrast(1.08); mix-blend-mode: multiply; }
-[data-slot]:has(> img)::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--color-paper); mix-blend-mode: lighten; pointer-events: none; }
-
-body {
-  font-variant-numeric: tabular-nums;
-}
-
-h1, h2, h3, nav, th, figcaption, .btn, .tab-btn, .copy-btn {
-  text-transform: lowercase;
-}
-
-h1, h2, h3 {
-  font-weight: 400;
-}
-
-h2 {
-  font-size: var(--text-display-s);
-  line-height: 1.02;
-}
-
-/* Skip link */
-.skip {
-  position: absolute;
-  left: var(--space-md);
-  top: calc(-1 * var(--space-3xl));
-  z-index: var(--z-toast);
-  padding: var(--space-xs) var(--space-md);
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
-  font-size: var(--text-sm);
-  text-decoration: none;
-}
-
-.skip:focus-visible {
-  top: var(--space-md);
-}
-
-/* Floating pill navigation */
-.site-header {
-  position: sticky;
-  top: var(--space-md);
-  z-index: var(--z-sticky-nav);
-  padding-inline: var(--gutter);
-  margin-top: var(--space-md);
-  pointer-events: none;
-}
-
-.nav-pill {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  max-width: 780px;
-  min-height: 56px;
-  margin-inline: auto;
-  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-lg);
-  background: var(--color-paper-2);
-  border: var(--rule-hair) solid var(--color-rule-2);
-  border-radius: var(--radius-pill);
-}
-
-.wordmark {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  line-height: 1;
-  color: var(--color-ink);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.nav-links a {
-  font-size: var(--text-sm);
-  color: var(--color-ink-2);
-  text-decoration: none;
-  white-space: nowrap;
-  padding: var(--space-2xs) var(--space-xs);
-  border-radius: var(--radius-pill);
-  transition: color var(--dur-micro) var(--ease-out);
-}
-
-.nav-links a:hover {
-  color: var(--color-accent);
-  text-decoration: underline;
-}
-
-/* Buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  min-height: 46px;
-  padding: 0 var(--space-lg);
-  border: var(--rule-hair) solid transparent;
-  border-radius: var(--radius-pill);
-  font-family: var(--font-body);
-  font-size: var(--text-md);
-  font-weight: 500;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out);
-}
-
-.btn:active {
-  transform: translateY(1px);
-}
-
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.btn--primary {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
-}
-
-.btn--primary:hover {
-  background: color-mix(in oklch, var(--color-accent) 90%, var(--color-ink));
-}
-
-.btn--secondary {
-  background: transparent;
-  border-color: var(--color-rule-2);
-  color: var(--color-ink);
-}
-
-.btn--secondary:hover {
-  background: var(--color-paper-2);
-}
-
-.btn--nav {
-  min-height: 40px;
-  padding: 0 var(--space-md);
-  font-size: var(--text-sm);
-}
-
-/* Hero (Counter posture: fits cleanly inside 1280x800 and 1440x900) */
-.hero {
-  min-height: calc(100dvh - 88px);
-  display: flex;
-  align-items: center;
-  padding-block: var(--space-xl) var(--space-2xl);
-}
-
-.hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--space-2xl);
-  align-items: center;
-}
-
-.hero-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-}
-
-.hero-title {
-  font-size: var(--text-display);
-  line-height: 0.98;
-  max-width: 12ch;
-}
-
-.verb {
-  display: inline-block;
-  color: var(--color-accent-2);
-}
-
-.verb::after {
-  content: "";
-  display: block;
-  height: var(--rule-hair);
-  background: currentColor;
-  transform-origin: left;
-  animation: draw var(--dur-long) var(--ease-out) both;
-}
-
-@keyframes draw {
-  from { transform: scaleX(0); }
-}
-
-.hero-lead {
-  color: var(--color-ink-2);
-  max-width: 38ch;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  align-items: center;
-}
-
-/* Surfaces */
-.well {
-  background: var(--color-paper-2);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-card);
-  padding: var(--space-xl);
-}
-
-.blueprint {
-  background-color: var(--color-paper-2);
-  background-image:
-    linear-gradient(var(--rule-blueprint) 1px, transparent 1px),
-    linear-gradient(90deg, var(--rule-blueprint) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
-
-/* Hero interactive DeskPilot console slot */
-.console-slot {
-  min-height: 400px;
-  padding: var(--space-xl);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-
-.console-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  padding-bottom: var(--space-md);
-  border-bottom: var(--rule-hair) solid var(--color-rule);
-}
-
-.console-prompt {
-  font-family: var(--font-body);
-  font-size: var(--text-lead);
-  color: var(--color-ink);
-  line-height: 1.35;
-}
-
-.console-trace {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.trace-row {
-  display: grid;
-  grid-template-columns: minmax(0, 12ch) minmax(0, 1fr) auto;
-  gap: var(--space-md);
-  align-items: baseline;
-  padding: var(--space-sm) var(--space-md);
-  background: var(--color-paper);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: 6px;
-}
-
-.trace-step {
-  font-family: var(--font-outlier);
-  font-size: var(--text-xs);
-  color: var(--color-accent);
-}
-
-.trace-detail {
-  font-size: var(--text-sm);
-  color: var(--color-ink-2);
-}
-
-.trace-meta {
-  font-family: var(--font-outlier);
-  font-size: var(--text-xs);
-  color: var(--color-live);
-  white-space: nowrap;
-}
-
-.console-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-md);
-  padding-top: var(--space-md);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
-.key-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-}
-
-kbd {
-  display: inline-block;
-  padding: var(--space-3xs) var(--space-xs);
-  font-family: var(--font-outlier);
-  font-size: var(--text-xs);
-  line-height: 1.3;
-  color: var(--color-ink);
-  background: var(--color-paper);
-  border: var(--rule-hair) solid var(--color-rule-2);
-  border-radius: 6px;
-}
-
-.mode-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.mode-tag {
-  padding: var(--space-3xs) var(--space-sm);
-  border: var(--rule-hair) solid var(--color-rule-2);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
-  color: var(--color-ink-2);
-}
-
-.mode-tag--active {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-/* Sections */
-.section {
-  padding-block: var(--section-gap-s);
-}
-
-.section--wide-top {
-  padding-top: var(--section-gap);
-}
-
-.section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: var(--space-xl);
-  margin-bottom: var(--space-2xl);
-}
-
-.section-head p {
-  max-width: 44ch;
-  color: var(--color-ink-2);
-  font-size: var(--text-lead);
-  line-height: 1.4;
-}
-
-/* Switcher tabs */
-.tablist {
-  display: inline-flex;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs);
-  background: var(--color-paper-2);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-pill);
-  margin-bottom: var(--space-xl);
-}
-
-.tab-btn {
-  min-height: 40px;
-  padding: 0 var(--space-md);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-ink-2);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
-}
-
-.tab-btn[aria-selected="true"] {
-  background: var(--color-paper-3);
-  color: var(--color-ink);
-  box-shadow: inset 0 0 0 var(--rule-hair) var(--color-rule-2);
-}
-
-.tab-btn:hover {
-  color: var(--color-ink);
-}
-
-/* Setup ordered list + details split */
-.setup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: var(--gap-columns);
-  align-items: start;
-}
-
-.step-list {
-  list-style: none;
-  counter-reset: guide;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.step-item {
-  counter-increment: guide;
-  display: grid;
-  grid-template-columns: var(--space-xl) minmax(0, 1fr);
-  gap: var(--space-lg);
-  padding-block: var(--space-lg);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
-.step-item:last-child {
-  border-bottom: var(--rule-hair) solid var(--color-rule);
-}
-
-.step-item::before {
-  content: counter(guide);
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  line-height: 1;
-  color: var(--color-accent);
-}
-
-.step-item h3 {
-  font-family: var(--font-body);
-  font-size: var(--text-title);
-  font-weight: 500;
-  text-transform: none;
-  margin-bottom: var(--space-xs);
-}
-
-.step-item p {
-  color: var(--color-ink-2);
-  max-width: 58ch;
-}
-
-.fact-list {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.fact-row {
-  display: grid;
-  grid-template-columns: minmax(0, 14ch) minmax(0, 1fr);
-  gap: var(--space-md);
-  padding-block: var(--space-sm);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
-.fact-row:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.fact-row dt {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--color-muted);
-}
-
-.fact-row dd {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-2);
-}
-
-/* Code blocks with copy control */
-.code-well {
-  background: var(--color-paper-2);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-
-.code-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  padding: var(--space-sm) var(--space-lg);
-  border-bottom: var(--rule-hair) solid var(--color-rule);
-}
-
-.code-file {
-  font-family: var(--font-outlier);
-  font-size: var(--text-xs);
-  color: var(--color-muted);
-}
-
-.copy-btn {
-  min-height: 36px;
-  padding: 0 var(--space-sm);
-  border: var(--rule-hair) solid var(--color-rule-2);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-ink-2);
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
-}
-
-.copy-btn:hover {
-  background: var(--color-paper-3);
-  color: var(--color-ink);
-}
-
-pre {
-  margin: 0;
-  padding: var(--space-lg);
-  overflow-x: auto;
-  font-family: var(--font-outlier);
-  font-size: var(--text-sm);
-  line-height: 1.65;
-  color: var(--color-ink);
-}
-
-code {
-  font-family: var(--font-outlier);
-  font-size: 0.92em;
-  color: var(--color-ink);
-}
-
-/* Path diagram */
-.path-diagram {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xl);
-}
-
-.path-row {
-  display: grid;
-  grid-template-columns: minmax(0, 16ch) minmax(0, 1fr);
-  gap: var(--space-lg);
-  align-items: center;
-}
-
-.path-name {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  color: var(--color-ink-2);
-  text-transform: lowercase;
-}
-
-.path-name--brass {
-  color: var(--color-ink);
-}
-
-.path-nodes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-md);
-}
-
-.node {
-  padding: var(--space-md);
-  background: var(--color-paper);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: 8px;
-  font-family: var(--font-outlier);
-  font-size: var(--text-xs);
-  color: var(--color-muted);
-  text-align: center;
-}
-
-.node--brass {
-  border-color: var(--color-accent);
-  color: var(--color-ink);
-}
-
-.path-caption {
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-  max-width: 68ch;
-}
-
-/* Bento grid */
-.bento {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--gap-columns);
-}
-
-.tile {
-  background: var(--color-paper-2);
-  border: var(--rule-hair) solid var(--color-rule);
-  border-radius: var(--radius-card);
-  padding: var(--space-xl);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  min-height: 260px;
-}
-
-.tile--7 { grid-column: span 7; }
-.tile--5 { grid-column: span 5; }
-
-.tile h3 {
-  font-size: var(--text-xl);
-  color: var(--color-ink);
-  margin-bottom: var(--space-xs);
-}
-
-.tile p {
-  color: var(--color-ink-2);
-  max-width: 50ch;
-}
-
-.tile-readout {
-  font-family: var(--font-outlier);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-  color: var(--color-muted);
-  padding-top: var(--space-md);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
-.tile-readout strong {
-  font-weight: 400;
-  color: var(--color-accent);
-}
-
-/* Reference table */
-.ref-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.ref-table th,
-.ref-table td {
-  padding: var(--space-md) var(--space-sm);
-  text-align: left;
-  border-bottom: var(--rule-hair) solid var(--color-rule);
-  vertical-align: top;
-}
-
-.ref-table th {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-
-.ref-table td {
-  font-size: var(--text-md);
-  color: var(--color-ink-2);
-}
-
-.ref-table td:first-child {
-  color: var(--color-ink);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.ref-table tr:first-child th {
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
-/* Footer (colophon block) */
-.site-footer {
-  padding-block: var(--section-gap-s) var(--space-2xl);
-  border-top: var(--rule-hair) solid var(--color-rule);
-}
-
-.footer-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--space-2xl);
-  align-items: start;
-}
-
-.footer-title {
-  font-family: var(--font-display);
-  font-size: var(--text-display-s);
-  line-height: 1;
-  color: var(--color-ink);
-  margin-bottom: var(--space-lg);
-}
-
-.footer-colophon {
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-  line-height: 1.65;
-  max-width: 62ch;
-}
-
-.footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-lg);
-  margin-top: var(--space-lg);
-  font-size: var(--text-sm);
-}
-
-.footer-links a {
-  color: var(--color-ink-2);
-  text-decoration: none;
-}
-
-.footer-links a:hover {
-  color: var(--color-accent);
-  text-decoration: underline;
-}
-
-/* Responsive */
-@media (max-width: 60rem) {
-  .hero {
-    min-height: auto;
-    padding-block: var(--space-xl);
-  }
-
-  .hero-grid,
-  .setup-grid,
-  .footer-grid,
-  .path-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .section-head {
-    flex-direction: column;
-    align-items: start;
-    gap: var(--space-md);
-  }
-
-  .tile--7,
-  .tile--5 {
-    grid-column: span 12;
-  }
-
-  .path-nodes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .nav-links {
-    display: none;
-  }
-}
-
-@media (max-width: 40rem) {
-  .trace-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2xs);
-  }
-
-  .path-nodes {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ref-table thead {
-    display: none;
-  }
-
-  .ref-table,
-  .ref-table tbody,
-  .ref-table tr,
-  .ref-table td {
-    display: block;
-    width: 100%;
-  }
-
-  .ref-table tr {
-    padding-block: var(--space-sm);
-    border-bottom: var(--rule-hair) solid var(--color-rule);
-  }
-
-  .ref-table td {
-    border-bottom: 0;
-    padding: var(--space-2xs) 0;
-  }
-
-  .ref-table td[data-label]::before {
-    content: attr(data-label) ": ";
-    color: var(--color-muted);
-    font-weight: 400;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .verb::after {
-    animation: none;
-  }
-}
-</style>
+  <title>DeskPilot — 3D Guide &amp; Command Deck</title>
+  <meta name="description" content="Type what you want done on your Windows PC, and DeskPilot does it for you. Complete 3D interactive guide, setup steps, safety controls, slash commands, and advanced configs.">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
+  <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="aura aura--amber" aria-hidden="true"></div>
+  <div class="aura aura--cyan" aria-hidden="true"></div>
 
   <header class="site-header">
-    <nav class="nav-pill" aria-label="Primary">
-      <a class="wordmark" href="#top" aria-label="DeskPilot home">deskpilot</a>
+    <nav class="nav-shell" aria-label="Primary navigation">
+      <a class="brand" href="#top">
+        <span class="brand-cube" aria-hidden="true"></span>
+        <span>DeskPilot</span>
+      </a>
       <ul class="nav-links">
-        <li><a href="#install">install</a></li>
-        <li><a href="#architecture">how it works</a></li>
-        <li><a href="#controls">controls</a></li>
-        <li><a href="#extend">extend</a></li>
+        <li><a href="#setup">Setup</a></li>
+        <li><a href="#use">How to use</a></li>
+        <li><a href="#architecture">3D Stack</a></li>
+        <li><a href="#safety">Safety</a></li>
+        <li><a href="#commands">Commands</a></li>
+        <li><a href="#advanced">Advanced</a></li>
       </ul>
-      <a class="btn btn--primary btn--nav" href="https://github.com/TheInfamousLegend/DeskPilot">github</a>
+      <a class="btn btn--primary btn--sm" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">Download ZIP</a>
     </nav>
   </header>
 
   <main id="main">
+    <!-- Hero with interactive 3D floating command rig -->
     <section id="top" class="hero">
       <div class="container hero-grid">
-        <div class="hero-copy">
-          <h1 class="hero-title">your desktop <span class="verb">runs</span> from one prompt</h1>
-          <p class="lead hero-lead">Download the ZIP, paste one API key, and control Windows safely.</p>
+        <div>
+          <div class="status-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>Windows 10 &amp; 11 · Local privacy firewall</span>
+          </div>
+          <h1>Type it once. Your PC handles the rest.</h1>
+          <p class="hero-lead">
+            No talking needed, no coding needed, no editing config files. Press <code>Ctrl + Alt + D</code>, write what you want in plain English, and watch DeskPilot act safely across apps, files, and browsers.
+          </p>
           <div class="hero-actions">
-            <a class="btn btn--primary" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">download zip</a>
-            <a class="btn btn--secondary" href="#install">read the steps</a>
+            <a class="btn btn--primary" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">Download ZIP</a>
+            <a class="btn btn--ghost" href="#setup">3-step setup</a>
+          </div>
+          <div class="hero-meta">
+            <span>Works with typing out of the box</span>
+            <span>Recycle-Bin-only deletes</span>
+            <span>Zero-token replay</span>
           </div>
         </div>
 
-        <figure class="console-slot blueprint" data-slot="hero" data-kind="product" data-alt="DeskPilot prompt flow preview showing local redaction, model routing, and background UIA action" aria-label="Sample DeskPilot execution trace">
-          <div class="console-head">
-            <p class="console-prompt">“Open Notepad and draft an agenda.”</p>
-            <span class="trace-meta">main</span>
+        <div class="stage-wrap" aria-label="Interactive 3D DeskPilot simulator">
+          <div id="stage-3d" class="stage-3d">
+            <div class="orbit-ring" aria-hidden="true"></div>
+            <div class="orbit-ring orbit-ring--inner" aria-hidden="true"></div>
+            <div class="rig-base">
+              <div class="sat-card sat-card--top">Privacy shield: active</div>
+              <div class="sat-card sat-card--bottom">Esc = instant stop</div>
+
+              <div class="rig-top">
+                <div class="win-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+                <span id="sim-badge" class="rig-badge">ui automation</span>
+              </div>
+
+              <div class="float-bar">
+                <div class="float-bar-label">
+                  <span>DESKPILOT BAR · CTRL + ALT + D</span>
+                  <span>PRESS ENTER</span>
+                </div>
+                <div class="float-prompt"><span id="sim-prompt">Open Notepad and type hello</span><span class="caret" aria-hidden="true"></span></div>
+              </div>
+
+              <ol id="sim-trace" class="float-trace" aria-live="polite"></ol>
+
+              <div class="rig-chips">
+                <span style="font-size:0.78rem;color:var(--muted)">Modes</span>
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  <span class="mini-chip is-on">turbo</span>
+                  <span class="mini-chip">guide</span>
+                  <span class="mini-chip">dry</span>
+                  <span class="mini-chip">tts</span>
+                  <span class="mini-chip">watch</span>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <ol class="console-trace">
-            <li class="trace-row">
-              <span class="trace-step">redact</span>
-              <span class="trace-detail">Passwords, blocked apps, and toasts masked.</span>
-              <span class="trace-meta">local</span>
-            </li>
-            <li class="trace-row">
-              <span class="trace-step">open_app</span>
-              <span class="trace-detail">Launched Notepad without clicking menus.</span>
-              <span class="trace-meta">safe</span>
-            </li>
-            <li class="trace-row">
-              <span class="trace-step">uia_set_value</span>
-              <span class="trace-detail">Filled the editor without moving your cursor.</span>
-              <span class="trace-meta">fast</span>
-            </li>
-          </ol>
-
-          <figcaption class="console-foot">
-            <span class="key-row"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd> opens bar</span>
-            <div class="mode-list" aria-label="Live mode chips">
-              <span class="mode-tag mode-tag--active">turbo</span>
-              <span class="mode-tag">guide</span>
-              <span class="mode-tag">dry</span>
-              <span class="mode-tag">tts</span>
-              <span class="mode-tag">watch</span>
-            </div>
-          </figcaption>
-        </figure>
+          <div class="demo-pills" role="group" aria-label="Try a simulated prompt">
+            <button type="button" class="demo-pill is-active" data-demo="notepad">Open Notepad</button>
+            <button type="button" class="demo-pill" data-demo="start">Find Start button</button>
+            <button type="button" class="demo-pill" data-demo="downloads">List Downloads</button>
+            <button type="button" class="demo-pill" data-demo="youtube">Open YouTube</button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section id="install" class="section">
+    <!-- Start in 3 easy steps -->
+    <section id="setup" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>set up in three steps</h2>
-          <p>Use the one-click launcher, or switch to manual terminal commands.</p>
+          <h2>Start in 3 easy steps</h2>
+          <p>Use the one-click launcher for zero manual setup, or switch to the PowerShell commands if you prefer a terminal.</p>
         </div>
 
         <div data-switch>
-          <div class="tablist" role="tablist" aria-label="Setup method">
-            <button class="tab-btn" type="button" role="tab" id="tab-easy" aria-selected="true" aria-controls="panel-easy">easy setup</button>
-            <button class="tab-btn" type="button" role="tab" id="tab-dev" aria-selected="false" aria-controls="panel-dev" tabindex="-1">manual terminal</button>
+          <div class="tabs" role="tablist" aria-label="Setup method">
+            <button class="tab-btn" type="button" role="tab" id="tab-easy" aria-selected="true" aria-controls="panel-easy">Easy one-click setup</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-manual" aria-selected="false" aria-controls="panel-manual" tabindex="-1">Manual terminal</button>
           </div>
 
           <div role="tabpanel" id="panel-easy" aria-labelledby="tab-easy">
-            <div class="setup-grid">
-              <ol class="step-list">
-                <li class="step-item">
-                  <div>
-                    <h3>Download and unzip</h3>
-                    <p>Extract the GitHub ZIP anywhere on Windows 10 or 11.</p>
-                  </div>
-                </li>
-                <li class="step-item">
-                  <div>
-                    <h3>Double-click Start DeskPilot.bat</h3>
-                    <p>Installs packages automatically into <code>.venv</code>; opens python.org if Python is missing.</p>
-                  </div>
-                </li>
-                <li class="step-item">
-                  <div>
-                    <h3>Paste your key and save</h3>
-                    <p>Choose Claude, OpenAI, or Ollama in the popup. No manual file edits.</p>
-                  </div>
-                </li>
-              </ol>
+            <div class="steps-grid">
+              <article class="card-3d">
+                <div class="step-num">1</div>
+                <h3>Download this folder</h3>
+                <p>Click the green <strong>Code</strong> button on GitHub, choose <strong>Download ZIP</strong>, then unzip it anywhere on your Windows 10 or 11 PC.</p>
+                <div class="card-note">Works from Desktop, Documents, or any regular folder.</div>
+              </article>
 
-              <aside class="well" aria-label="Setup details">
-                <dl class="fact-list">
-                  <div class="fact-row">
-                    <dt>System</dt>
-                    <dd>Windows 10 (2004+) or 11, Python 3.10+</dd>
-                  </div>
-                  <div class="fact-row">
-                    <dt>Providers</dt>
-                    <dd>Claude, OpenAI, Ollama, LM Studio</dd>
-                  </div>
-                  <div class="fact-row">
-                    <dt>Input</dt>
-                    <dd>Typing works immediately; voice is optional</dd>
-                  </div>
-                  <div class="fact-row">
-                    <dt>Settings</dt>
-                    <dd>Type <code>/settings</code> or right-click the tray icon</dd>
-                  </div>
-                </dl>
-              </aside>
+              <article class="card-3d">
+                <div class="step-num">2</div>
+                <h3>Double-click <code>Start DeskPilot.bat</code></h3>
+                <p>The first launch installs everything automatically into <code>.venv</code>. That takes about 30–60 seconds.</p>
+                <div class="card-note">If Python is missing, it opens python.org — check <strong>"Add python.exe to PATH"</strong> and run the file again.</div>
+              </article>
+
+              <article class="card-3d">
+                <div class="step-num">3</div>
+                <h3>Paste your AI key</h3>
+                <p>Paste your key in the popup window and click <strong>Save &amp; Start DeskPilot</strong>. That’s it — ready on your desk.</p>
+                <div class="card-note">Change your key or shortcut anytime via <code>/settings</code> or right-clicking the tray icon by your clock.</div>
+              </article>
             </div>
           </div>
 
-          <div role="tabpanel" id="panel-dev" aria-labelledby="tab-dev">
+          <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual">
             <div class="code-well">
               <div class="code-bar">
-                <span class="code-file">powershell</span>
-                <button class="copy-btn" type="button" data-copy="cmd-install">copy</button>
+                <span class="code-file">powershell · manual setup &amp; tests</span>
+                <button class="copy-btn" type="button" data-copy="cmd-manual">Copy</button>
               </div>
-              <pre id="cmd-install"><code>git clone https://github.com/TheInfamousLegend/DeskPilot.git
+              <pre id="cmd-manual"><code>git clone https://github.com/TheInfamousLegend/DeskPilot.git
 cd DeskPilot
 py -m venv .venv
 .venv\Scripts\activate
@@ -1008,141 +161,252 @@ py main.py</code></pre>
       </div>
     </section>
 
-    <section id="architecture" class="section section--wide-top">
+    <!-- How to use it -->
+    <section id="use" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>why it beats screenshot loops</h2>
-          <p>Direct Windows patterns, native tools, and replay run before pixel clicking.</p>
+          <h2>How to use it</h2>
+          <p>Press the shortcut anytime, type in plain English, and steer mid-run whenever you want to adjust course.</p>
         </div>
 
-        <div class="well blueprint path-diagram" aria-label="Comparison of screenshot loop versus DeskPilot hybrid path">
-          <div class="path-row">
-            <span class="path-name">pixel-only</span>
-            <div class="path-nodes">
-              <div class="node">upload raw screen</div>
-              <div class="node">guess coordinates</div>
-              <div class="node">hijack cursor</div>
-              <div class="node">repeat on miss</div>
+        <div class="use-grid">
+          <div class="card-3d keycap-stage">
+            <p style="color:var(--muted);font-size:0.9rem;margin:0">Tap the 3D shortcut to feel it</p>
+            <div class="keycap-row" role="group" aria-label="Shortcut keys">
+              <button type="button" class="keycap">Ctrl</button>
+              <span class="plus">+</span>
+              <button type="button" class="keycap">Alt</button>
+              <span class="plus">+</span>
+              <button type="button" class="keycap keycap--accent">D</button>
+            </div>
+            <p id="keycap-feedback" style="color:var(--text-2);font-size:0.95rem;margin:0">
+              Opens the floating bar anytime. <strong>No microphone needed</strong> — typing works out of the box.
+            </p>
+            <div class="card-note" style="text-align:left">
+              <strong>Live steering:</strong> While DeskPilot works, type a quick correction in the bar anytime — like <em>"no, click the other one"</em>.
             </div>
           </div>
 
-          <div class="path-row">
-            <span class="path-name path-name--brass">deskpilot</span>
-            <div class="path-nodes">
-              <div class="node node--brass">redact locally</div>
-              <div class="node node--brass">route fast or main</div>
-              <div class="node node--brass">uia, file, or mcp</div>
-              <div class="node node--brass">replay free</div>
+          <div class="card-3d" style="display:flex;flex-direction:column;justify-content:center;gap:14px">
+            <h3 style="margin:0">Good first tries</h3>
+            <p style="margin:0 0 6px;color:var(--muted);font-size:0.9rem">Click any prompt to watch it run in the 3D simulator above.</p>
+            <div class="try-list">
+              <button type="button" class="try-item" data-demo="notepad">
+                <span>Open Notepad and type hello</span>
+                <small>Preview 3D</small>
+              </button>
+              <button type="button" class="try-item" data-demo="start">
+                <span>Show me where the Start button is</span>
+                <small>Preview 3D</small>
+              </button>
+              <button type="button" class="try-item" data-demo="downloads">
+                <span>List the files in my Downloads folder</span>
+                <small>Preview 3D</small>
+              </button>
+              <button type="button" class="try-item" data-demo="youtube">
+                <span>Open YouTube in my browser</span>
+                <small>Preview 3D</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exploded 3D Architecture Stack -->
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Inside the 3D stack</h2>
+          <p>Why DeskPilot beats clumsy screenshot-only loops: privacy masking, smart routing, native tools, and zero-token replay work together in four layers.</p>
+        </div>
+
+        <div class="arch-grid">
+          <div class="stack-scene">
+            <div id="stack-3d" class="stack-3d is-exploded" aria-label="Interactive exploded 3D layer stack">
+              <div class="layer layer-0" data-layer="0" role="button" tabindex="0">
+                <span class="layer-tag">LAYER 04 · $0</span>
+                <span class="layer-title">Zero-Token Replay</span>
+                <span class="layer-file">replay.py</span>
+              </div>
+              <div class="layer layer-1" data-layer="1" role="button" tabindex="0">
+                <span class="layer-tag">LAYER 03 · ACT</span>
+                <span class="layer-title">UIA, CDP &amp; File Tools</span>
+                <span class="layer-file">capture.py · tools.py</span>
+              </div>
+              <div class="layer layer-2" data-layer="2" role="button" tabindex="0">
+                <span class="layer-tag">LAYER 02 · THINK</span>
+                <span class="layer-title">Smart Model Router</span>
+                <span class="layer-file">agent.py · core.py</span>
+              </div>
+              <div class="layer layer-3 is-selected" data-layer="3" role="button" tabindex="0">
+                <span class="layer-tag">LAYER 01 · SHIELD</span>
+                <span class="layer-title">Local Privacy Firewall</span>
+                <span class="layer-file">privacy.py</span>
+              </div>
             </div>
           </div>
 
-          <p class="path-caption">GUI fallback uses Set-of-Marks badges, native-resolution zoom, and an alpha click-through overlay.</p>
+          <div class="arch-panel card-3d">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+              <span style="font-size:0.84rem;color:var(--muted)">Drag the stack to orbit · click a layer</span>
+              <button id="toggle-explode" type="button" class="btn btn--ghost btn--sm">Collapse stack</button>
+            </div>
+            <div class="layer-controls">
+              <button type="button" class="demo-pill is-active" data-pick-layer="3">Privacy</button>
+              <button type="button" class="demo-pill" data-pick-layer="2">Router</button>
+              <button type="button" class="demo-pill" data-pick-layer="1">Tools</button>
+              <button type="button" class="demo-pill" data-pick-layer="0">Replay</button>
+            </div>
+            <div class="arch-detail">
+              <h3 id="arch-title">Local privacy firewall</h3>
+              <p id="arch-body">Password fields, blocked apps like 1Password or banking windows, and bottom-right Windows toast notifications are blacked out locally on the uploaded copy before anything leaves your PC.</p>
+              <span id="arch-file" class="arch-file-badge">privacy.py · safety.py</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <!-- Safety & stopping -->
+    <section id="safety" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>four core pillars</h2>
-          <p>Every optional module stays off until you configure it.</p>
+          <h2>Safety &amp; stopping</h2>
+          <p>You stay in control at every moment with instant kill switches, explicit confirmations, and local screenshot redaction.</p>
         </div>
 
-        <div class="bento">
-          <article class="tile tile--7">
-            <div>
-              <h3>zero-token playbooks</h3>
-              <p>Run <code>/save</code> after a task and <code>/run</code> later to replay deterministic steps for free, escalating only if a screen changes.</p>
-            </div>
-            <div class="tile-readout"><strong>replay.py</strong> runs saved steps before calling agent.py.</div>
+        <div class="safety-grid">
+          <article class="card-3d">
+            <span class="safety-icon">Esc · corner</span>
+            <h3>Stop right away</h3>
+            <p>Press <code>Esc</code>, click <strong>Stop</strong>, or slam your mouse into any corner of your main screen to halt immediately.</p>
           </article>
 
-          <article class="tile tile--5">
-            <div>
-              <h3>smart model routing</h3>
-              <p>Route routine steps to <code>FAST_MODEL</code> (or Ollama). Escalates to <code>MODEL</code> on step 1, steering, or stuck loops.</p>
-            </div>
-            <div class="tile-readout"><strong>core.py</strong> isolates HTTP 400 fallbacks per model.</div>
+          <article class="card-3d">
+            <span class="safety-icon safety-icon--amber">Ctrl + Shift + P</span>
+            <h3>Pause &amp; resume</h3>
+            <p>Freeze execution with <code>Ctrl + Shift + P</code> or the <strong>Pause</strong> button without losing what DeskPilot was working on.</p>
           </article>
 
-          <article class="tile tile--5">
-            <div>
-              <h3>local privacy firewall</h3>
-              <p>Masks password fields, blocked windows, and notification toasts before upload. Secrets are redacted in tool output.</p>
-            </div>
-            <div class="tile-readout"><strong>privacy.py</strong> edits only the uploaded image copy.</div>
+          <article class="card-3d">
+            <span class="safety-icon safety-icon--cyan">Allow / Deny</span>
+            <h3>Asks before risky steps</h3>
+            <p>Pauses and asks confirmation before deleting, sending, buying, running commands, or opening unfamiliar apps.</p>
           </article>
 
-          <article class="tile tile--7">
-            <div>
-              <h3>background control and tools</h3>
-              <p>Act via UIA patterns or optional Playwright CDP without moving your mouse. Deletes go to the Recycle Bin with <code>/undo</code>.</p>
-            </div>
-            <div class="tile-readout"><strong>tools.py</strong> allowlists shell_read; <strong>mcp_client.py</strong> runs stdio MCP.</div>
+          <article class="card-3d">
+            <span class="safety-icon safety-icon--green">Recycle Bin</span>
+            <h3>Never permanently wiped</h3>
+            <p>Deleted files always go to the Windows Recycle Bin, and file moves or edits can be reverted with <code>/undo</code>.</p>
+          </article>
+
+          <article class="card-3d">
+            <span class="safety-icon safety-icon--green">Redacted</span>
+            <h3>Local privacy firewall</h3>
+            <p>Password fields, blocked apps (like 1Password or banking windows), and bottom-right Windows notifications are blacked out before upload.</p>
+          </article>
+
+          <article class="card-3d">
+            <span class="safety-icon safety-icon--amber">Tray icon</span>
+            <h3>Easy settings access</h3>
+            <p>Type <code>/settings</code> in the bar or right-click the DeskPilot icon by your clock to swap API keys or shortcuts.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="controls" class="section">
+    <!-- Bottom mode buttons -->
+    <section id="modes" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>controls and safety</h2>
-          <p>Steer mid-run, pause, rehearse, or stop in one keypress.</p>
+          <h2>The buttons at the bottom</h2>
+          <p>Click any mode chip below to see what it changes on the fly.</p>
         </div>
 
-        <table class="ref-table">
-          <thead>
-            <tr>
-              <th>control</th>
-              <th>action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td data-label="control"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>D</kbd></td>
-              <td data-label="action">Open bar or steer while running</td>
-            </tr>
-            <tr>
-              <td data-label="control"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></td>
-              <td data-label="action">Pause or resume without losing context</td>
-            </tr>
-            <tr>
-              <td data-label="control"><kbd>Esc</kbd> or corner</td>
-              <td data-label="action">Stop immediately</td>
-            </tr>
-            <tr>
-              <td data-label="control"><code>turbo</code> <code>guide</code> <code>dry</code></td>
-              <td data-label="action">Speed up, highlight only, or practice safely</td>
-            </tr>
-            <tr>
-              <td data-label="control"><code>/settings</code> <code>/undo</code> <code>/new</code></td>
-              <td data-label="action">Edit keys, revert last file op, or clear session</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="dock" role="group" aria-label="DeskPilot mode chips">
+          <button type="button" class="dock-chip is-active" data-mode="turbo">turbo</button>
+          <button type="button" class="dock-chip" data-mode="guide">guide</button>
+          <button type="button" class="dock-chip" data-mode="dry">dry</button>
+          <button type="button" class="dock-chip" data-mode="tts">tts</button>
+          <button type="button" class="dock-chip" data-mode="watch">watch</button>
+          <button type="button" class="dock-chip" data-mode="live">live</button>
+        </div>
+
+        <div class="card-3d dock-readout">
+          <div id="dock-cmd" class="dock-cmd">/turbo</div>
+          <p id="dock-desc" style="margin:0;color:var(--text-2);font-size:1.05rem">Moves faster with shorter pauses between actions.</p>
+        </div>
       </div>
     </section>
 
-    <section id="extend" class="section">
+    <!-- Common fixes -->
+    <section id="fixes" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>optional configs</h2>
-          <p>Drop a file into the DeskPilot folder to add triggers, MCP servers, or local routing.</p>
+          <h2>Common fixes</h2>
+          <p>Quick answers if something feels stuck.</p>
+        </div>
+
+        <div class="fixes-grid">
+          <article class="card-3d fix-card">
+            <h3>Shortcut doesn't open the bar</h3>
+            <p>Open <strong>Settings</strong> from the tray icon by your clock, pick a different shortcut, and restart DeskPilot.</p>
+          </article>
+          <article class="card-3d fix-card">
+            <h3>Can't click inside an admin app</h3>
+            <p>Right-click <code>Start DeskPilot.bat</code> and choose <strong>Run as administrator</strong>.</p>
+          </article>
+          <article class="card-3d fix-card">
+            <h3>Want to start fresh</h3>
+            <p>Type <code>/new</code> in the bar to reset the conversation and start a clean task.</p>
+          </article>
+          <article class="card-3d fix-card">
+            <h3>Undo the last file move or edit</h3>
+            <p>Type <code>/undo</code> in the bar to roll back the most recent <code>file_ops</code> change.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slash commands -->
+    <section id="commands" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>All slash commands</h2>
+          <p>Filter commands or click any card to copy it straight to your clipboard.</p>
+        </div>
+
+        <div class="cmd-toolbar">
+          <input id="cmd-search" class="cmd-search" type="search" placeholder="Filter commands (e.g. save, live, undo)..." aria-label="Filter slash commands">
+          <span style="font-size:0.84rem;color:var(--muted)">16 commands · click to copy</span>
+        </div>
+
+        <div id="cmd-grid" class="cmd-grid"></div>
+      </div>
+    </section>
+
+    <!-- Advanced features & configs -->
+    <section id="advanced" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Advanced features &amp; configs</h2>
+          <p>Power-user modules stay completely out of your way until you drop a config file or install an optional extra.</p>
         </div>
 
         <div data-switch>
-          <div class="tablist" role="tablist" aria-label="Optional config files">
+          <div class="tabs" role="tablist" aria-label="Advanced setup topics">
             <button class="tab-btn" type="button" role="tab" id="tab-trig" aria-selected="true" aria-controls="panel-trig">triggers.json</button>
             <button class="tab-btn" type="button" role="tab" id="tab-mcp" aria-selected="false" aria-controls="panel-mcp" tabindex="-1">mcp_servers.json</button>
-            <button class="tab-btn" type="button" role="tab" id="tab-env" aria-selected="false" aria-controls="panel-env" tabindex="-1">.env routing</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-env" aria-selected="false" aria-controls="panel-env" tabindex="-1">.env &amp; routing</button>
+            <button class="tab-btn" type="button" role="tab" id="tab-voice" aria-selected="false" aria-controls="panel-voice" tabindex="-1">Voice &amp; Gemini 4 Live</button>
           </div>
 
           <div role="tabpanel" id="panel-trig" aria-labelledby="tab-trig">
             <div class="code-well">
               <div class="code-bar">
-                <span class="code-file">triggers.json</span>
-                <button class="copy-btn" type="button" data-copy="code-trig">copy</button>
+                <span class="code-file">triggers.json · local event watcher (0 tokens while idle)</span>
+                <button class="copy-btn" type="button" data-copy="code-trig">Copy</button>
               </div>
               <pre id="code-trig"><code>[
   {
@@ -1161,8 +425,8 @@ py main.py</code></pre>
           <div role="tabpanel" id="panel-mcp" aria-labelledby="tab-mcp">
             <div class="code-well">
               <div class="code-bar">
-                <span class="code-file">mcp_servers.json</span>
-                <button class="copy-btn" type="button" data-copy="code-mcp">copy</button>
+                <span class="code-file">mcp_servers.json · stdlib JSON-RPC stdio MCP client</span>
+                <button class="copy-btn" type="button" data-copy="code-mcp">Copy</button>
               </div>
               <pre id="code-mcp"><code>{
   "servers": {
@@ -1179,20 +443,38 @@ py main.py</code></pre>
           <div role="tabpanel" id="panel-env" aria-labelledby="tab-env">
             <div class="code-well">
               <div class="code-bar">
-                <span class="code-file">.env</span>
-                <button class="copy-btn" type="button" data-copy="code-env">copy</button>
+                <span class="code-file">.env · smart model routing &amp; optional CDP</span>
+                <button class="copy-btn" type="button" data-copy="code-env">Copy</button>
               </div>
-              <pre id="code-env"><code># Optional local model for routine mid-run steps
+              <pre id="code-env"><code># Route routine steps to a cheap cloud model or local Ollama / LM Studio
 FAST_PROVIDER=openai
 FAST_BASE_URL=http://localhost:11434/v1
 FAST_MODEL=llama3.2-vision
 ESCALATE_AFTER_STUCK=2
 
-CDP_URL=http://127.0.0.1:9222
-VOICE_HOTKEY=ctrl+alt+v
-# optional Gemini Live voice (also: pip install sounddevice websocket-client)
+# Optional Chrome/Edge CDP (pip install playwright, --remote-debugging-port=9222)
+CDP_URL=http://127.0.0.1:9222</code></pre>
+            </div>
+          </div>
+
+          <div role="tabpanel" id="panel-voice" aria-labelledby="tab-voice">
+            <div class="code-well">
+              <div class="code-bar">
+                <span class="code-file">voice &amp; Gemini 4 Live WebSocket mode</span>
+                <button class="copy-btn" type="button" data-copy="code-voice">Copy</button>
+              </div>
+              <pre id="code-voice"><code># Install optional voice packages inside .venv
+pip install sounddevice websocket-client
+
+# .env for Gemini 4 Live mode (/live) &amp; streaming mic input
+BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LIVE_MODE=1
+LIVE_MODEL=gemini-4-live
 GEMINI_API_KEY=
-GEMINI_LIVE_MODEL=gemini-4-live</code></pre>
+GEMINI_LIVE_MODEL=gemini-4-live
+VOICE_HOTKEY=ctrl+alt+v
+
+# Without GEMINI_API_KEY, voice falls back to STT_API_KEY (or PROVIDER=openai)</code></pre>
             </div>
           </div>
         </div>
@@ -1201,71 +483,31 @@ GEMINI_LIVE_MODEL=gemini-4-live</code></pre>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-grid">
-      <div>
-        <p class="footer-title">ready on your desk.</p>
+    <div class="container">
+      <div class="cta-card">
+        <div>
+          <h2>Ready on your desk.</h2>
+          <p>Download DeskPilot, double-click <code>Start DeskPilot.bat</code>, paste your key, and hit <code>Ctrl + Alt + D</code>.</p>
+        </div>
         <div class="hero-actions">
-          <a class="btn btn--primary" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">download zip</a>
-          <a class="btn btn--secondary" href="https://github.com/TheInfamousLegend/DeskPilot">view source</a>
+          <a class="btn btn--primary" href="https://github.com/TheInfamousLegend/DeskPilot/archive/refs/heads/main.zip">Download ZIP</a>
+          <a class="btn btn--ghost" href="https://github.com/TheInfamousLegend/DeskPilot">View source</a>
         </div>
       </div>
-      <div>
-        <p class="footer-colophon"><code>Start DeskPilot.bat</code>, <code>setup_wizard.py</code>, <code>core.py</code>, <code>privacy.py</code>, <code>capture.py</code>, <code>actions.py</code>, <code>tools.py</code>, <code>browser_cdp.py</code>, <code>mcp_client.py</code>, <code>replay.py</code>, <code>triggers.py</code>, <code>overlay.py</code>, <code>voice.py</code>, <code>gemini_live.py</code>, <code>agent.py</code>, <code>ui.py</code>, <code>safety.py</code>, <code>main.py</code>, <code>test_local.py</code>.</p>
+
+      <div class="footer-meta">
+        <span>DeskPilot · <code>Start DeskPilot.bat</code> · <code>agent.py</code> · <code>privacy.py</code> · <code>replay.py</code> · <code>gemini_live.py</code></span>
         <div class="footer-links">
-          <a href="#install">install</a>
-          <a href="#architecture">how it works</a>
-          <a href="#controls">controls</a>
-          <a href="https://github.com/TheInfamousLegend/DeskPilot/blob/main/README.md">readme</a>
+          <a href="#setup">Setup</a>
+          <a href="#use">How to use</a>
+          <a href="#safety">Safety</a>
+          <a href="#commands">Commands</a>
+          <a href="https://github.com/TheInfamousLegend/DeskPilot/blob/main/README.md">README</a>
         </div>
       </div>
     </div>
   </footer>
 
-  <script>
-// Progressive enhancement: accessible tab switchers and clipboard copy buttons.
-document.querySelectorAll('[data-switch]').forEach((group) => {
-  const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
-  const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')));
-
-  const activate = (nextIndex, focusTab = false) => {
-    tabs.forEach((tab, i) => {
-      const on = i === nextIndex;
-      tab.setAttribute('aria-selected', String(on));
-      tab.tabIndex = on ? 0 : -1;
-      if (panels[i]) panels[i].hidden = !on;
-    });
-    if (focusTab) tabs[nextIndex].focus();
-  };
-
-  tabs.forEach((tab, i) => {
-    tab.addEventListener('click', () => activate(i));
-    tab.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') activate((i + 1) % tabs.length, true);
-      if (e.key === 'ArrowLeft') activate((i - 1 + tabs.length) % tabs.length, true);
-    });
-  });
-
-  // Hide inactive panels only once JS is active so no-script shows everything cleanly.
-  activate(0);
-});
-
-document.querySelectorAll('[data-copy]').forEach((btn) => {
-  const target = document.getElementById(btn.dataset.copy);
-  if (!target) return;
-  const original = btn.textContent;
-  btn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(target.textContent);
-      btn.textContent = 'copied';
-      setTimeout(() => { btn.textContent = original; }, 1600);
-    } catch {
-      btn.textContent = 'copy failed';
-      setTimeout(() => { btn.textContent = original; }, 1600);
-    }
-  });
-});
-</script>
-  <script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
-  document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>
+  <script src="script.js"></script>
 </body>
 </html>
