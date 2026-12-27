@@ -77,7 +77,8 @@ DeskPilot also includes power-user features that stay out of your way until you 
 * **Smart model routing:** Set `FAST_MODEL` (cloud or local Ollama/LM Studio OpenAI-compatible URL) in `.env` to run routine steps cheaply and escalate to `MODEL` only on step 1, steering, invalid replies, or stuck loops.
 * **Local event triggers:** Add `new_file` or `window_title` rules in `triggers.json` (0 tokens while idle; asks confirmation by default), reload with `/triggers`, and toggle **watch**.
 * **Optional voice input:** Run `pip install sounddevice` inside `.venv`, then set `VOICE_HOTKEY=ctrl+alt+v` and `STT_API_KEY` (or use `PROVIDER=openai`) in `.env`.
-* **All slash commands:** `/settings` `/new` `/stop` `/pause` `/guide` `/turbo` `/dry` `/tts` `/watch` `/undo` `/triggers` `/save <name>` `/run <name>` `/run-ai <name>`
+* **Gemini 4 Live mode & voice (optional):** With a Gemini API key and `BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, toggle **live** (`/live` or `LIVE_MODE=1`) to run tasks over the Gemini Live WebSocket (`LIVE_MODEL=gemini-4-live`). For voice input, set `GEMINI_API_KEY` (optionally `GEMINI_LIVE_MODEL`, default `gemini-4-live`), run `pip install sounddevice websocket-client` inside `.venv`, and set `VOICE_HOTKEY=ctrl+alt+v`. Then the Mic button streams speech through Gemini Live and submits the input transcription; without `GEMINI_API_KEY` it falls back to `STT_*`.
+* **All slash commands:** `/settings` `/new` `/stop` `/pause` `/clear` `/guide` `/turbo` `/dry` `/tts` `/watch` `/live` `/undo` `/triggers` `/save <name>` `/run <name>` `/run-ai <name>`
 * **Manual setup & tests:**
   ```powershell
   py -m venv .venv
@@ -88,6 +89,6 @@ DeskPilot also includes power-user features that stay out of your way until you 
   ```
 
 ### Files
-`Start DeskPilot.bat` (one-click launcher), `setup_wizard.py` (GUI setup/settings), `core.py` (pure logic), `privacy.py` (screenshot redaction), `capture.py` (screenshots, zoom, UIA Invoke/Value, blocked-window masking), `actions.py` (mouse, keyboard, windows, clipboard), `tools.py` (Recycle Bin `file_ops`, undo, `shell_read`), `browser_cdp.py` (optional CDP), `mcp_client.py` (MCP stdio client), `replay.py` (zero-token replay + heal), `triggers.py` (local watcher), `overlay.py` (alpha click-through overlay), `voice.py` (optional STT + SAPI TTS), `agent.py` (loop, routing, caching, usage), `ui.py` (bar, chips, tray), `safety.py` (kill switch), `main.py` (startup), `test_local.py` (offline checks).
+`Start DeskPilot.bat` (one-click launcher), `setup_wizard.py` (GUI setup/settings), `core.py` (pure logic), `privacy.py` (screenshot redaction), `capture.py` (screenshots, zoom, UIA Invoke/Value, blocked-window masking), `actions.py` (mouse, keyboard, windows, clipboard), `tools.py` (Recycle Bin `file_ops`, undo, `shell_read`), `browser_cdp.py` (optional CDP), `mcp_client.py` (MCP stdio client), `replay.py` (zero-token replay + heal), `triggers.py` (local watcher), `overlay.py` (alpha click-through overlay), `voice.py` (optional STT + SAPI TTS), `gemini_live.py` (Gemini 4 Live WebSocket desktop & voice backend), `agent.py` (loop, routing, caching, usage), `ui.py` (bar, chips, tray), `safety.py` (kill switch), `main.py` (startup), `test_local.py` (offline checks).
 
 </details>
