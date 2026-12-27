@@ -33,7 +33,7 @@ MEDIA_KEYS = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}
 KNOWN_FOLDERS = {"downloads": "Downloads", "desktop": "Desktop", "documents": "Documents", "pictures": "Pictures", "music": "Music", "videos": "Videos"}
 FILE_OPS = {"list", "read", "mkdir", "move", "rename", "write", "delete", "open_folder"}
 SHELL_APPS = {"powershell", "pwsh", "cmd", "bash", "wsl", "wt", "terminal", "python", "python3", "py", "regedit", "mmc", "mshta", "wscript", "cscript"}
-MODES = {"turbo": "TURBO", "guide": "GUIDE_ME", "dry": "DRY_RUN", "tts": "TTS", "watch": "TRIGGERS"}
+MODES = {"turbo": "TURBO", "guide": "GUIDE_ME", "dry": "DRY_RUN", "tts": "TTS", "watch": "TRIGGERS", "live": "LIVE_MODE"}
 SLASH = {"new", "stop", "pause", "save", "run", "run-ai", "undo", "triggers", "settings", "clear", *MODES}
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 KEYS = {"space": 0x20, "tab": 9, "enter": 13, "esc": 27, "backspace": 8, **{f"f{i}": 0x6F + i for i in range(1, 13)}}
@@ -543,6 +543,8 @@ def provider_label(env):
     provider = (env.get("PROVIDER") or "anthropic").strip().lower()
     model = (env.get("MODEL") or ("claude-sonnet-5-6" if provider == "anthropic" else "")).strip()
     base = (env.get("BASE_URL") or "").lower()
+    if env.get("LIVE_MODE") == "1" and "generativelanguage.googleapis.com" in base:
+        return f"google live: {(env.get('LIVE_MODEL') or 'gemini-4-live').strip()}"
     if "localhost" in base or "127.0.0.1" in base:
         who = "local"
     elif "generativelanguage.googleapis.com" in base:

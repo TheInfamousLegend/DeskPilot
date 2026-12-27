@@ -4,7 +4,7 @@ import pystray
 from PIL import Image
 from ctypes import wintypes
 from dotenv import load_dotenv
-import actions, agent, capture, core, mcp_client, overlay, replay, safety, tools, triggers, voice
+import actions, agent, capture, core, gemini_live, mcp_client, overlay, replay, safety, tools, triggers, voice
 
 user32 = ctypes.windll.user32
 BG, FG, ACCENT, MUTED = "#14213d", "#ffffff", "#fca311", "#b8c0d4"
@@ -82,6 +82,7 @@ class App:
     def toggle(self, env):
         os.environ[env] = "0" if os.getenv(env) == "1" else "1"
         self.paint()
+        self.dest_label.config(text=f"-> {core.provider_label(os.environ)}")
         self.tray.update_menu()
 
     def _open_or_create(self, path, default):
@@ -97,7 +98,7 @@ class App:
         menu = pystray.Menu(
             item("Show bar", do(self.show), default=True),
             mode("Turbo", "TURBO"), mode("Guide Me", "GUIDE_ME"), mode("Dry Run", "DRY_RUN"),
-            mode("TTS", "TTS"), mode("Triggers (watch)", "TRIGGERS"),
+            mode("TTS", "TTS"), mode("Triggers (watch)", "TRIGGERS"), mode("Gemini 4 Live", "LIVE_MODE"),
             item("Pause/Resume", do(self.toggle_pause)),
             item("Undo last file op", do(lambda: self.command("undo"))),
             item("Settings (API key & shortcut)", do(lambda: self.command("settings"))),
@@ -158,6 +159,11 @@ class App:
             json.dump(data, f, indent=2, ensure_ascii=False)
         self.label.config(text=f"Saved playbook '{name}' ({len(data['steps'])} steps, typed text redacted).")
 
+    def _run_agent(self, stop):
+        if os.getenv("LIVE_MODE") == "1" and "generativelanguage.googleapis.com" in (os.getenv("BASE_URL") or "").lower():
+            return gemini_live.run(self.session, self, stop)
+        return agent.run(self.session, self, stop)
+
     def run_playbook(self, name, use_ai_only=False):
         if self.running:
             self.label.config(text="Stop the current run before /run")
@@ -189,7 +195,7 @@ class App:
                     else:
                         self.status(f"Self-healing with AI: {reason}")
                         self.session["asks"].append(core.playbook_prompt(data, done, reason))
-                        result = agent.run(self.session, self, stop)
+                        result = self._run_agent(stop)
             except Exception as e:
                 result = f"Error: {e}"
             self.post(lambda: self.finish(result))

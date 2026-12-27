@@ -1,6 +1,7 @@
-"""Optional push-to-talk speech-to-text and built-in Windows SAPI TTS."""
-import io, logging, os, subprocess, threading, wave
+"""Optional push-to-talk speech-to-text (Gemini Live or REST STT) and built-in Windows SAPI TTS."""
+import io, logging, os, queue, subprocess, threading, wave
 import requests
+import gemini_live
 
 SAMPLE_RATE = 16000
 MAX_SECONDS = 20
@@ -19,12 +20,18 @@ def stt_config(env=None):
     model = (env.get("STT_MODEL") or "whisper-1").strip()
     return base, key, model
 
+def voice_backend(env=None):
+    """GEMINI_API_KEY selects Gemini Live; otherwise use REST STT."""
+    return "gemini-live" if gemini_live.config(env)[0] else "stt"
+
 def available(env=None):
     if sd is None:
         return False, "Install sounddevice to enable voice input (pip install sounddevice)."
+    if voice_backend(env) == "gemini-live":
+        return gemini_live.available(env)
     _, key, _ = stt_config(env)
     if not key:
-        return False, "Set STT_API_KEY (or use PROVIDER=openai) in .env for voice input."
+        return False, "Set STT_API_KEY (or GEMINI_API_KEY) in .env for voice input."
     return True, ""
 
 def pcm16_wav(frames, rate=SAMPLE_RATE):
@@ -66,37 +73,71 @@ class Recorder:
             return False
         self._stop.clear()
         self.active = True
-        on_status("Listening... press mic again or wait to send.")
-
-        def work():
-            chunks = []
-            try:
-                def cb(indata, frames, time_info, status):
-                    chunks.append(bytes(indata))
-                with sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", callback=cb):
-                    self._stop.wait(MAX_SECONDS)
-            except Exception as e:
-                self.active = False
-                on_status(f"Mic error: {e}")
-                return
-            self.active = False
-            if not chunks:
-                on_status("No audio captured.")
-                return
-            on_status("Transcribing...")
-            try:
-                text = transcribe(pcm16_wav(b"".join(chunks)))
-            except Exception as e:
-                on_status(f"Voice error: {e}")
-                return
-            if text:
-                on_text(text)
-            else:
-                on_status("Didn't catch any speech.")
-
+        if voice_backend() == "gemini-live":
+            on_status("Listening (Gemini Live)... press mic again or pause to send.")
+            work = lambda: self._work_gemini(on_text, on_status)
+        else:
+            on_status("Listening... press mic again or wait to send.")
+            work = lambda: self._work_stt(on_text, on_status)
         self._thread = threading.Thread(target=work, daemon=True)
         self._thread.start()
         return True
+
+    def _work_stt(self, on_text, on_status):
+        chunks = []
+        try:
+            def cb(indata, frames, time_info, status):
+                chunks.append(bytes(indata))
+            with sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", callback=cb):
+                self._stop.wait(MAX_SECONDS)
+        except Exception as e:
+            self.active = False
+            on_status(f"Mic error: {e}")
+            return
+        self.active = False
+        if not chunks:
+            on_status("No audio captured.")
+            return
+        on_status("Transcribing...")
+        try:
+            text = transcribe(pcm16_wav(b"".join(chunks)))
+        except Exception as e:
+            on_status(f"Voice error: {e}")
+            return
+        if text:
+            on_text(text)
+        else:
+            on_status("Didn't catch any speech.")
+
+    def _work_gemini(self, on_text, on_status):
+        audio_q = queue.Queue()
+        def cb(indata, frames, time_info, status):
+            audio_q.put(bytes(indata))
+        key, model = gemini_live.config()
+        session = gemini_live.LiveSession(key, model)
+        stream, text = None, ""
+        try:
+            stream = sd.RawInputStream(samplerate=gemini_live.INPUT_RATE, channels=1, dtype="int16", callback=cb)
+            stream.start()
+            session.connect()
+            text = gemini_live.collect_transcript(session, audio_q, self._stop, max_seconds=MAX_SECONDS)
+        except Exception as e:
+            self.active = False
+            on_status(f"Gemini Live error: {e}")
+            return
+        finally:
+            session.close()
+            if stream is not None:
+                try:
+                    stream.stop()
+                    stream.close()
+                except Exception:
+                    pass
+        self.active = False
+        if text:
+            on_text(text)
+        else:
+            on_status("Didn't catch any speech.")
 
     def stop(self):
         self._stop.set()

@@ -7,7 +7,10 @@ python-dotenv
 uiautomation
 pyperclip
 pystray
+websockets
 # Optional push-to-talk voice input:
 # sounddevice
+# Optional Gemini Live voice input (GEMINI_API_KEY):
+# websocket-client
 # Optional Chrome/Edge DOM control (browser_click / browser_fill / browser_open):
 # playwright

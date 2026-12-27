@@ -158,6 +158,11 @@ assert "not found" in core.friendly_api_error(404, "bad-model")
 assert core.is_local_route({"base_url": "http://localhost:11434/v1"})
 assert not core.is_local_route({"base_url": "https://generativelanguage.googleapis.com/v1beta/openai"})
 assert core.command_parts("/clear") == ("clear", "")
+assert core.command_parts("/live") == ("live", "")
+import gemini_live
+assert gemini_live.normalize_call({"type": "open", "name": "notepad"}) == {"type": "open_app", "name": "notepad"}
+assert gemini_live.normalize_call({"type": "open", "url": "https://example.com"}) == {"type": "open_url", "url": "https://example.com"}
+assert gemini_live.normalize_call({"type": "press", "keys": "ctrl+s"}) == {"type": "hotkey", "keys": ["ctrl", "s"]}
 
 # Setup wizard env merge helper
 import setup_wizard
@@ -222,5 +227,61 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Undid move" in msg and os.path.exists(f)
     listed = tools.file_op({"op": "list", "path": tmp}, undo, env={"FILE_ROOTS": tmp})
     assert "hello.txt" in listed
+
+# Gemini Live voice backend (offline protocol/plumbing checks)
+import gemini_live
+import voice
+assert gemini_live.config({}) == ("", "models/gemini-4-live")
+assert gemini_live.config({"GEMINI_API_KEY": " k ", "GEMINI_LIVE_MODEL": "gemini-3.8-live"}) == ("k", "models/gemini-3.8-live")
+assert gemini_live.config({"GEMINI_API_KEY": "k", "GEMINI_LIVE_MODEL": "models/gemini-4-live"})[1] == "models/gemini-4-live"
+setup = gemini_live.setup_message("models/gemini-4-live")["setup"]
+assert setup["model"] == "models/gemini-4-live"
+assert setup["generationConfig"]["responseModalities"] == ["AUDIO"]  # gemini-4-live rejects TEXT
+assert setup["inputAudioTranscription"] == {}
+audio = gemini_live.audio_message(b"\x00\x01")["realtimeInput"]["audio"]
+assert audio["data"] == "AAE=" and audio["mimeType"] == "audio/pcm;rate=16000"
+assert gemini_live.end_audio_message() == {"realtimeInput": {"audioStreamEnd": True}}
+assert gemini_live.ws_url("k").endswith("BidiGenerateContent?key=k")
+assert gemini_live.parse_event('{"setupComplete": {}}')["kind"] == "setup_complete"
+assert gemini_live.parse_event('{"goAway": {"timeLeft": "1s"}}')["kind"] == "go_away"
+ev = gemini_live.parse_event({"serverContent": {"inputTranscription": {"text": "open notepad"}, "voiceActivity": None}})
+assert ev == {"kind": "content", "input_transcript": "open notepad"}
+ev = gemini_live.parse_event({"serverContent": {"outputTranscription": {"text": "Sure"}, "modelTurn": {"parts": [{"inlineData": {"data": "AAA="}}]}, "turnComplete": True}})
+assert ev["output_transcript"] == "Sure" and ev["audio"] == ["AAA="] and ev["turn_complete"]
+assert gemini_live.parse_event({"error": {"message": "bad key"}}) == {"kind": "error", "message": "bad key"}
+assert gemini_live.parse_event(b"not json")["kind"] == "unknown"
+ok, why = gemini_live.available({"GEMINI_API_KEY": ""})
+assert not ok and "GEMINI_API_KEY" in why
+if gemini_live.websocket is None:
+    ok, why = gemini_live.available({"GEMINI_API_KEY": "k"})
+    assert not ok and "websocket-client" in why
+assert voice.voice_backend({"GEMINI_API_KEY": "k"}) == "gemini-live"
+assert voice.voice_backend({"STT_API_KEY": "k"}) == "stt"
+
+class FakeLive:
+    def __init__(self):
+        self.sent, self.ended, self.done = [], False, False
+    def send_audio(self, pcm):
+        self.sent.append(pcm)
+    def end_audio(self):
+        self.ended = True
+    def recv(self, timeout=0.1):
+        time.sleep(0.01)
+        if not self.done:
+            self.done = True
+            return {"kind": "content", "input_transcript": "open notepad"}
+        return None
+
+import queue, threading, time
+q = queue.Queue(); q.put(b"\x00\x01" * 1600)
+fake = FakeLive()
+assert gemini_live.collect_transcript(fake, q, threading.Event(), max_seconds=2, settle_sec=0.03) == "open notepad"
+assert fake.sent and not fake.ended  # auto-settled on transcript without waiting for a model reply
+
+q2 = queue.Queue()
+stop = threading.Event(); stop.set()
+fake2 = FakeLive()
+assert gemini_live.collect_transcript(fake2, q2, stop, max_seconds=2, settle_sec=0.03) == "open notepad"
+assert fake2.ended  # manual stop flushes the stream with audioStreamEnd
 
 print("All checks passed")
